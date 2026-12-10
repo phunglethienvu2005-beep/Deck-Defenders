@@ -5,6 +5,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local DifficultyController = require(script.Parent:WaitForChild("DifficultyController"))
 local StageResolver = require(script.Parent:WaitForChild("StageResolver"))
 
@@ -139,6 +141,48 @@ local function addYenAll(amount: number)
     end
 end
 
+local function payFarm(matchId: string, wave: number)
+    local towers = workspace:FindFirstChild("Towers")
+    if not towers then return end
+    local owners: {[number]: Player} = {}
+    for player in pairs(participants) do
+        if player.Parent == Players and player:GetAttribute("DeckMatchId") == matchId then
+            owners[player.UserId] = player
+        end
+    end
+    local totals: {[Player]: number} = {}
+    for _, tower in ipairs(towers:GetChildren()) do
+        if not tower:IsA("Model") or tower:GetAttribute("DeckMatchId") ~= matchId then continue end
+        local owner = owners[tower:GetAttribute("Owner")]
+        local config = UnitLoadout.units[tower:GetAttribute("UnitType")]
+        local income = config and config.role == "Farm" and config.farmIncome[(tower:GetAttribute("Level") or 0) + 1]
+        if not owner or not income then continue end
+        totals[owner] = (totals[owner] or 0) + income
+        local label = Instance.new("BillboardGui")
+        label.Name = "FarmIncome"
+        label.Size = UDim2.fromOffset(120, 32)
+        label.StudsOffset = Vector3.new(0, 2.8, 0)
+        label.Adornee = tower.PrimaryPart
+        local text = Instance.new("TextLabel")
+        text.Size = UDim2.fromScale(1, 1)
+        text.BackgroundTransparency = 1
+        text.Font = Enum.Font.GothamBold
+        text.TextSize = 22
+        text.TextColor3 = Color3.fromRGB(255, 217, 85)
+        text.TextStrokeTransparency = 0.3
+        text.Text = string.format("+%d ¥", income)
+        text.Parent = label
+        label.Parent = tower
+        TweenService:Create(label, TweenInfo.new(1.1), {StudsOffset = Vector3.new(0, 5, 0)}):Play()
+        TweenService:Create(text, TweenInfo.new(1.1), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+        Debris:AddItem(label, 1.2)
+    end
+    for player, income in pairs(totals) do
+        setPlayerYen(player, getPlayerYen(player).Value + income, income)
+        print(string.format("[Farm] Match=%s Wave=%d Owner=%d Yen=%d", matchId, wave, player.UserId, income))
+    end
+end
+
 Players.PlayerAdded:Connect(getPlayerYen)
 for _, player in ipairs(Players:GetPlayers()) do
     getPlayerYen(player)
@@ -257,7 +301,7 @@ local function spawnSingleEnemy(enemyType: string, waveData: any, multiplier: nu
     local hpMult = waveData and waveData.hpMultiplier or 1.0
     local spdMult = waveData and waveData.speedMultiplier or 1.0
     local finalMaxHealth = math.max(1, math.round(stat.health * hpMult * multiplier))
-    local finalSpeed = stat.speed * spdMult
+    local finalSpeed = stat.speed * spdMult * 0.5
 
     humanoid.MaxHealth = finalMaxHealth
     humanoid.Health = finalMaxHealth
@@ -466,6 +510,7 @@ local function runGameSession()
 
     local outcome = "Abandoned"
     local currentWave = 1
+    local lastFarmWave = 0
 
     local function stopReason(): string?
         if (workspace:GetAttribute("BaseHealth") or 0) <= 0 then return "Defeat" end
@@ -555,6 +600,10 @@ local function runGameSession()
 
         local reward = waveData.reward or 100
         addYenAll(reward)
+        if currentWave > lastFarmWave then
+            lastFarmWave = currentWave
+            payFarm(matchId, currentWave)
+        end
         workspace:SetAttribute("WaveReward", reward)
         workspace:SetAttribute("GamePhase", "WaveClear")
         if currentWave == totalWaves and not endless then outcome = "Victory"; break end

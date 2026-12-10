@@ -8,10 +8,16 @@ Bundle `hero-limits-v2` giữ 17 đích Source. PlacementRules, TowerServer và 
 
 | File nguồn | Instance Roblox Studio | Loại Script | Enabled | Trạng thái đồng bộ |
 | --- | --- | --- | --- | --- |
+| `src/ReplicatedStorage/Modules/UnitSkillVFX.luau` | `ReplicatedStorage/Modules/UnitSkillVFX` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/SummonCinematic.luau` | `ReplicatedStorage/Modules/SummonCinematic` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/SharedSource/Datas/ProfileTemplate.lua` | `ReplicatedStorage/Modules/DeckProfileTemplate` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ServerSource/Server/SummonTransaction.lua` | `ServerScriptService/SummonTransaction` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ServerSource/Externals/ProfileStore.lua` | `ServerScriptService/DeckProfileStore` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/AttackRangeIndicator.luau` | `ReplicatedStorage/Modules/AttackRangeIndicator` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/UnitLoadout.luau` | `ReplicatedStorage/Modules/UnitLoadout` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/UnitCollectionView.luau` | `ReplicatedStorage/Modules/UnitCollectionView` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ServerScriptService/PlayerDash.server.luau` | `ServerScriptService/PlayerDash` | `Script` | `Có` | `Tạo Script` |
-| `src/StarterPlayerScripts/PlayerDash.client.luau` | `StarterPlayer/StarterPlayerScripts/PlayerDash` | `LocalScript` | `Có` | `Tạo LocalScript` |
+| `src/StarterPlayer/StarterPlayerScripts/PlayerDash.client.luau` | `StarterPlayer/StarterPlayerScripts/PlayerDash` | `LocalScript` | `Có` | `Tạo LocalScript` |
 | `ReplicatedStorage/Modules/Config.luau` | `—` | `ModuleScript` | `—` | `Bản gốc cũ, ngoài runtime` |
 | `ReplicatedStorage/Modules/EnemyData.luau` | `—` | `ModuleScript` | `—` | `Bản gốc cũ, ngoài runtime` |
 | `ReplicatedStorage/Modules/UnitData.luau` | `—` | `ModuleScript` | `—` | `Bản gốc cũ, ngoài runtime` |
@@ -49,7 +55,7 @@ Bundle `hero-limits-v2` giữ 17 đích Source. PlacementRules, TowerServer và 
 | `src/StarterGui/GameUI/HUD.client.luau` | `StarterGui/GameUI/HUD` | `LocalScript` | `Có` | `Cập nhật Source` |
 | `src/StarterGui/LobbyUI/LobbyController.client.luau` | `StarterGui/LobbyUI/LobbyController` | `LocalScript` | `Có` | `Cập nhật Source` |
 | `src/StarterGui/UnitInfoGui/UnitInfoController.client.luau` | `StarterGui/UnitInfoGui/UnitInfoController` | `LocalScript` | `Có` | `Khớp, giữ` |
-| `src/StarterPlayerScripts/PlacementClient.client.luau` | `StarterPlayer/StarterPlayerScripts/PlacementClient` | `LocalScript` | `Có` | `Cập nhật Source` |
+| `src/StarterPlayer/StarterPlayerScripts/PlacementClient.client.luau` | `StarterPlayer/StarterPlayerScripts/PlacementClient` | `LocalScript` | `Có` | `Cập nhật Source` |
 | `src/Workspace/TheVoid_Teleport.server.luau` | `Workspace/The Void/Model/Part/Script` | `Script` | `Có` | `Khác bản xuất, giữ bản nhúng` |
 | `tests/DifficultyController.spec.luau` | `—` | `ModuleScript` | `—` | `Kiểm thử cục bộ, ngoài place` |
 | `tests/Phase2.spec.luau` | `—` | `ModuleScript` | `—` | `Kiểm thử cục bộ, ngoài place` |
