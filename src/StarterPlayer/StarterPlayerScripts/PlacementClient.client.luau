@@ -18,7 +18,9 @@ local PlacementRules = require(ReplicatedStorage:WaitForChild("Modules"):WaitFor
 local UnitLoadout = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("UnitLoadout"))
 local UnitSkillVFX = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("UnitSkillVFX"))
 local AttackRangeIndicator = require(ReplicatedStorage.Modules:WaitForChild("AttackRangeIndicator"))
+local Theme = require(ReplicatedStorage.Modules:WaitForChild("BattleUITheme"))
 Remotes:WaitForChild("UnitSkillVFX").OnClientEvent:Connect(function(kind, rig, impact, matchId, impactTime, _, targetRoot, purpleLine)
+    if not Theme.getSetting("VFX", true) then return end
     local unit = rig and rig:GetAttribute("UnitType")
     local info = UnitLoadout.units[unit]
     if info and rig:IsDescendantOf(workspace) and matchId == workspace:GetAttribute("DeckMatchId") then
@@ -71,21 +73,15 @@ local function refreshHeroCounts()
     for unitName, label in pairs(quotaLabels) do
         local count = heroCounts[unitName] or 0
         local limit = PlacementRules.heroLimit(unitName)
-        label.Text = string.format("%d/%d", count, limit)
-        label.TextColor3 = if count >= limit then Color3.fromRGB(255, 105, 105) else Color3.fromRGB(235, 240, 255)
+        local atMax = count >= limit
+        label.Text = if atMax then "MAX" else string.format("%d/%d", count, limit)
+        label.TextColor3 = if atMax then Theme.Colors.Red else Theme.Colors.TextMain
+        label.BackgroundColor3 = if atMax then Theme.Colors.RedDark else Theme.Colors.BgDark
     end
 end
 
 local function showStartNotice(msg)
-    local bsg = player.PlayerGui:FindFirstChild("BattleStartGui")
-    local notice = bsg and bsg:FindFirstChild("NoticeLabel", true)
-    if notice then
-        notice.Text = msg or "⚠ Hãy nhấn nút [BẮT ĐẦU] trước khi đặt nhân vật!"
-        notice.Visible = true
-        task.delay(2.5, function()
-            if notice then notice.Visible = false end
-        end)
-    end
+    Theme.notify("Warning", "Placement", msg or "Press START BATTLE before placing units!")
 end
 
 ------------------------------------------------------------------------
@@ -98,73 +94,121 @@ local function formatYen(amount)
 end
 
 local moneyHud, amountLabel, rewardLabel
+local placementBanner, placeUnitLbl, placeStateLbl
 local moneyMatchId, rewardTween
 local pendingReward = 0
 if hotbar then
     moneyHud = Instance.new("Frame")
     moneyHud.Name = "BattleMoneyHUD"
     moneyHud.AnchorPoint = Vector2.new(0.5, 1)
-    moneyHud.Size = UDim2.fromOffset(146, 32)
-    moneyHud.BackgroundColor3 = Color3.fromRGB(19, 24, 38)
+    moneyHud.Size = UDim2.fromOffset(172, 38)
     moneyHud.Visible = false
     moneyHud.ZIndex = hotbar.ZIndex + 1
     moneyHud.Parent = bottomBar
-
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 8)
-    corner.Parent = moneyHud
-    local border = Instance.new("UIStroke")
-    border.Color = Color3.fromRGB(203, 166, 80)
-    border.Transparency = 0.3
-    border.Parent = moneyHud
+    Theme.stylePanel(moneyHud, Theme.Colors.Gold, 10)
 
     local coin = Instance.new("TextLabel")
-    coin.Size = UDim2.fromOffset(20, 20)
-    coin.Position = UDim2.fromOffset(8, 6)
-    coin.BackgroundColor3 = Color3.fromRGB(252, 201, 79)
-    coin.TextColor3 = Color3.fromRGB(84, 55, 15)
+    coin.Size = UDim2.fromOffset(24, 24)
+    coin.Position = UDim2.fromOffset(8, 7)
+    coin.BackgroundColor3 = Theme.Colors.Gold
+    coin.TextColor3 = Color3.fromRGB(72, 44, 10)
     coin.Text = "¥"
-    coin.TextSize = 13
-    coin.Font = Enum.Font.GothamBold
+    coin.TextSize = 15
+    coin.Font = Theme.Fonts.Title
     coin.ZIndex = moneyHud.ZIndex + 1
     coin.Parent = moneyHud
-    local coinCorner = Instance.new("UICorner")
-    coinCorner.CornerRadius = UDim.new(0.5, 0)
-    coinCorner.Parent = coin
+    Theme.corner(coin, 99)
 
     amountLabel = Instance.new("TextLabel")
-    amountLabel.Position = UDim2.fromOffset(35, 0)
-    amountLabel.Size = UDim2.new(1, -44, 1, 0)
+    amountLabel.Position = UDim2.fromOffset(38, 0)
+    amountLabel.Size = UDim2.new(1, -46, 1, 0)
     amountLabel.BackgroundTransparency = 1
-    amountLabel.TextColor3 = Color3.fromRGB(255, 220, 113)
+    amountLabel.TextColor3 = Theme.Colors.Gold
     amountLabel.TextXAlignment = Enum.TextXAlignment.Left
     amountLabel.TextScaled = true
-    amountLabel.Font = Enum.Font.GothamBold
+    amountLabel.Font = Theme.Fonts.Title
     amountLabel.ZIndex = coin.ZIndex
     amountLabel.Text = "—"
     amountLabel.Parent = moneyHud
+    Theme.textStroke(amountLabel, Theme.Colors.StrokeDark, 1.6)
     local textSize = Instance.new("UITextSizeConstraint")
-    textSize.MaxTextSize = 17
+    textSize.MaxTextSize = 19
     textSize.Parent = amountLabel
 
     rewardLabel = Instance.new("TextLabel")
     rewardLabel.AnchorPoint = Vector2.new(0.5, 1)
     rewardLabel.Size = UDim2.new(1, 0, 0, 22)
     rewardLabel.BackgroundTransparency = 1
-    rewardLabel.Font = Enum.Font.GothamBold
+    rewardLabel.Font = Theme.Fonts.Title
     rewardLabel.TextSize = 16
-    rewardLabel.TextColor3 = Color3.fromRGB(137, 244, 172)
+    rewardLabel.TextColor3 = Theme.Colors.Green
     rewardLabel.ZIndex = coin.ZIndex
     rewardLabel.Visible = false
     rewardLabel.Parent = moneyHud
+    Theme.textStroke(rewardLabel, Theme.Colors.StrokeDark, 1.5)
 
-    -- Keep the Yen panel out of EquippedUnits' UIListLayout.
+    -- Modern Placement Controls Banner (PC + Mobile Cancel, Unit Name, Cost, Valid/Invalid)
+    placementBanner = Instance.new("Frame")
+    placementBanner.Name = "PlacementBanner"
+    placementBanner.AnchorPoint = Vector2.new(0.5, 1)
+    placementBanner.Size = UDim2.fromOffset(360, 44)
+    placementBanner.Visible = false
+    placementBanner.ZIndex = hotbar.ZIndex + 4
+    placementBanner.Parent = bottomBar
+    Theme.stylePanel(placementBanner, Theme.Colors.Cyan, 10)
+
+    placeUnitLbl = Instance.new("TextLabel")
+    placeUnitLbl.Position = UDim2.fromOffset(12, 4)
+    placeUnitLbl.Size = UDim2.new(0.66, 0, 0, 18)
+    placeUnitLbl.BackgroundTransparency = 1
+    placeUnitLbl.Font = Theme.Fonts.Bold
+    placeUnitLbl.TextSize = 13
+    placeUnitLbl.TextXAlignment = Enum.TextXAlignment.Left
+    placeUnitLbl.TextColor3 = Theme.Colors.TextMain
+    placeUnitLbl.Text = "Placing Unit"
+    placeUnitLbl.ZIndex = placementBanner.ZIndex + 1
+    placeUnitLbl.Parent = placementBanner
+
+    placeStateLbl = Instance.new("TextLabel")
+    placeStateLbl.Position = UDim2.fromOffset(12, 23)
+    placeStateLbl.Size = UDim2.new(0.68, 0, 0, 16)
+    placeStateLbl.BackgroundTransparency = 1
+    placeStateLbl.Font = Theme.Fonts.Medium
+    placeStateLbl.TextSize = 11
+    placeStateLbl.TextXAlignment = Enum.TextXAlignment.Left
+    placeStateLbl.TextColor3 = Theme.Colors.TextSub
+    placeStateLbl.Text = "Click to Place  ·  [R] Rotate"
+    placeStateLbl.ZIndex = placementBanner.ZIndex + 1
+    placeStateLbl.Parent = placementBanner
+
+    local cancelPlaceBtn = Instance.new("TextButton")
+    cancelPlaceBtn.Name = "CancelPlacementBtn"
+    cancelPlaceBtn.AnchorPoint = Vector2.new(1, 0.5)
+    cancelPlaceBtn.Position = UDim2.new(1, -8, 0.5, 0)
+    cancelPlaceBtn.Size = UDim2.fromOffset(82, 28)
+    cancelPlaceBtn.BackgroundColor3 = Theme.Colors.RedDark
+    cancelPlaceBtn.Font = Theme.Fonts.Bold
+    cancelPlaceBtn.TextSize = 12
+    cancelPlaceBtn.TextColor3 = Theme.Colors.TextMain
+    cancelPlaceBtn.Text = "✕ Cancel"
+    cancelPlaceBtn.ZIndex = placementBanner.ZIndex + 2
+    cancelPlaceBtn.Parent = placementBanner
+    Theme.corner(cancelPlaceBtn, 7)
+    Theme.stroke(cancelPlaceBtn, Theme.Colors.Red, 1.3, 0.2)
+    Theme.bindButtonAnim(cancelPlaceBtn, 1.05, 0.94)
+    cancelPlaceBtn.Activated:Connect(function()
+        if clearPlacement then clearPlacement() end
+    end)
+
+    -- Keep the Yen & Placement panels out of EquippedUnits' UIListLayout.
     local function alignMoneyHud()
         local size = bottomBar.AbsoluteSize
         if size.X <= 0 or size.Y <= 0 then return end
         local topLeft = hotbar.AbsolutePosition - bottomBar.AbsolutePosition
         moneyHud.Position = UDim2.fromScale(
             (topLeft.X + hotbar.AbsoluteSize.X / 2) / size.X, (topLeft.Y - 10) / size.Y)
+        placementBanner.Position = UDim2.fromScale(
+            (topLeft.X + hotbar.AbsoluteSize.X / 2) / size.X, (topLeft.Y - 56) / size.Y)
     end
     hotbar:GetPropertyChangedSignal("AbsolutePosition"):Connect(alignMoneyHud)
     hotbar:GetPropertyChangedSignal("AbsoluteSize"):Connect(alignMoneyHud)
@@ -172,6 +216,7 @@ if hotbar then
     bottomBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(alignMoneyHud)
     hotbar:GetPropertyChangedSignal("Visible"):Connect(function()
         moneyHud.Visible = moneyMatchId ~= nil and hotbar.Visible
+        if not hotbar.Visible then placementBanner.Visible = false end
     end)
     alignMoneyHud()
 end
@@ -261,11 +306,13 @@ end
 ------------------------------------------------------------------------
 -- HELPER: Tao Ghost Model
 ------------------------------------------------------------------------
+local ghostParts = {}
+
 local function createGhost(unitName)
     local source = Towers:FindFirstChild(unitName)
     if not PlacementRules.validTemplate(source) then return nil end
     local ghost = source:Clone()
-    
+    table.clear(ghostParts)
     for _, part in ipairs(ghost:GetDescendants()) do
         if part:IsA("BasePart") then
             part.Transparency = 0.5
@@ -274,6 +321,7 @@ local function createGhost(unitName)
             part.CanTouch     = false
             part.Anchored     = true
             part.CastShadow   = false
+            table.insert(ghostParts, part)
         end
         if part:IsA("Script") or part:IsA("LocalScript") then
             part:Destroy()
@@ -287,9 +335,10 @@ end
 -- CLEAR PLACEMENT
 ------------------------------------------------------------------------
 local function clearPlacement()
-    if ghostModel then ghostModel:Destroy(); ghostModel = nil end
+    if ghostModel then ghostModel:Destroy(); ghostModel = nil; table.clear(ghostParts) end
     if rangeCircle then rangeCircle:Destroy(); rangeCircle = nil end
     if placementGuide then placementGuide:Destroy(); placementGuide = nil end
+    if placementBanner then placementBanner.Visible = false end
     isPlacing       = false
     selectedUnit    = nil
     currentValid    = false
@@ -301,8 +350,11 @@ local function clearPlacement()
             local slot = hotbar:FindFirstChild("Slot" .. i)
             if slot then
                 local stroke = slot:FindFirstChildOfClass("UIStroke")
+                local unit = slotUnits and slotUnits[i]
+                local info = unit and UnitLoadout.units[unit]
                 if stroke then
-                    stroke.Thickness = (i <= 2) and 2.5 or 1
+                    stroke.Thickness = if info then 2.2 else 1.2
+                    stroke.Color = if info then (Theme.RarityColors[info.rarity] or Theme.Colors.Cyan) else Theme.Colors.Border
                 end
             end
         end
@@ -362,6 +414,12 @@ local function selectUnit(unitName, slotIndex)
     end
     if unitName == "Gojo" then rangeCircle = createRangeCircle(cfg.range)
     else placementGuide = AttackRangeIndicator.new() end
+    if placementBanner and placeUnitLbl and placeStateLbl then
+        placeUnitLbl.Text = string.format("%s  ·  %s", cfg.name or unitName, Theme.formatYen(cfg.price or 0))
+        placeStateLbl.Text = "Click to Place  ·  [R] Rotate  ·  [X] Cancel"
+        placeStateLbl.TextColor3 = Theme.Colors.Cyan
+        Theme.popIn(placementBanner, 0.16)
+    end
 end
 
 ------------------------------------------------------------------------
@@ -558,11 +616,18 @@ RunService.RenderStepped:Connect(function()
         currentValid = isValid
 
         local color = isValid and Color3.fromRGB(50, 220, 50) or Color3.fromRGB(220, 50, 50)
-
-        for _, part in ipairs(ghostModel:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.Color = color
+        if placeStateLbl and placementBanner and placementBanner.Visible then
+            if isValid then
+                placeStateLbl.Text = "✓ Valid Position  ·  Click to Place  ·  [R] Rotate"
+                placeStateLbl.TextColor3 = Theme.Colors.Green
+            else
+                placeStateLbl.Text = "✕ Invalid Position  ·  Move to open ground"
+                placeStateLbl.TextColor3 = Theme.Colors.Red
             end
+        end
+
+        for _, part in ipairs(ghostParts) do
+            if part.Parent then part.Color = color end
         end
         if rangeCircle then rangeCircle.Color = color end
     else
@@ -611,6 +676,7 @@ mouse.Button1Down:Connect(function()
 
     local cfg = TOWER_CONFIG[selectedUnit]
     if not cfg or playerCash < cfg.price then
+        Theme.notify("Error", "Insufficient Yen", string.format("Need %s to place %s", Theme.formatYen(cfg and cfg.price or 0), cfg and cfg.name or selectedUnit))
         -- Rung slot neu khong du tien
         local slotIdx = table.find(slotUnits, selectedUnit)
         local slot = slotIdx and hotbar and hotbar:FindFirstChild("Slot" .. slotIdx)

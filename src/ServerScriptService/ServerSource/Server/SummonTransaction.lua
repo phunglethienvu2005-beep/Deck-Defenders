@@ -1,11 +1,18 @@
 local Summon = {}
 
+-- Exact basis-point weights summing to 10,000 (100.00% exact, zero rounding loss):
+-- Rare 65.00% | Epic 25.00% | Legendary 8.99% | Mythic 1.00% | Secret 0.01% (1/10,000)
+local TOTAL_WEIGHT = 10000
 local tiers = {
-	{ name = "Rare", chance = 65, shards = 5 },
-	{ name = "Epic", chance = 25, shards = 15 },
-	{ name = "Legendary", chance = 9, shards = 50 },
-	{ name = "Mythic", chance = 1, shards = 100 },
+	{ name = "Rare",      chance = 65,   weight = 6500, shards = 5 },
+	{ name = "Epic",      chance = 25,   weight = 2500, shards = 15 },
+	{ name = "Legendary", chance = 8.99, weight = 899,  shards = 50 },
+	{ name = "Mythic",    chance = 1,    weight = 100,  shards = 100 },
+	{ name = "Secret",    chance = 0.01, weight = 1,    shards = 100 },
 }
+
+Summon.TOTAL_WEIGHT = TOTAL_WEIGHT
+Summon.TIERS = tiers
 
 -- Stage a new profile for the persistence layer. Publish it only after a confirmed save.
 function Summon.stage(profile, units, count, random)
@@ -31,19 +38,39 @@ function Summon.stage(profile, units, count, random)
 	nextProfile.TotalSummons += count
 	local results = {}
 	for _ = 1, count do
-		local tier
-		if nextProfile.MythicPity >= 199 then
-			tier = tiers[4]
-		else
-			local roll = random:NextInteger(1, 100)
-			for _, candidate in ipairs(tiers) do
-				roll -= candidate.chance
-				if roll <= 0 then tier = candidate; break end
+		-- Roll exact 1..10,000 first so a natural Secret (1/10,000) is NEVER lost to Pity!
+		local rolledTier
+		local roll = random:NextInteger(1, TOTAL_WEIGHT)
+		for _, candidate in ipairs(tiers) do
+			roll -= candidate.weight
+			if roll <= 0 then
+				rolledTier = candidate
+				break
 			end
-			if nextProfile.LegendaryPity >= 49 and tier ~= tiers[4] then tier = tiers[3] end
 		end
-		nextProfile.LegendaryPity = if tier == tiers[3] or tier == tiers[4] then 0 else nextProfile.LegendaryPity + 1
-		nextProfile.MythicPity = if tier == tiers[4] then 0 else nextProfile.MythicPity + 1
+
+		local tier = rolledTier
+		if tier ~= tiers[5] then
+			-- Pity NEVER grants Secret (tiers[5]); Mythic Pity 200 has priority over Legendary Pity 50.
+			if nextProfile.MythicPity >= 199 then
+				tier = tiers[4]
+			elseif nextProfile.LegendaryPity >= 49 and tier ~= tiers[4] then
+				tier = tiers[3]
+			end
+		end
+
+		-- Secret does not consume/reset Legendary or Mythic Pity
+		if tier == tiers[4] then
+			nextProfile.MythicPity = 0
+			nextProfile.LegendaryPity = 0
+		elseif tier == tiers[3] then
+			nextProfile.LegendaryPity = 0
+			nextProfile.MythicPity += 1
+		elseif tier ~= tiers[5] then
+			nextProfile.LegendaryPity += 1
+			nextProfile.MythicPity += 1
+		end
+
 		local pool = pools[tier.name]
 		local id = pool[random:NextInteger(1, #pool)]
 		local duplicate = nextProfile.OwnedUnits[id] ~= nil

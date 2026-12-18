@@ -8,6 +8,21 @@ Bundle `hero-limits-v2` giữ 17 đích Source. PlacementRules, TowerServer và 
 
 | File nguồn | Instance Roblox Studio | Loại Script | Enabled | Trạng thái đồng bộ |
 | --- | --- | --- | --- | --- |
+| `src/ServerScriptService/DailyAttendance.luau` | `ServerScriptService/DailyAttendance` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/PlayerMatchHistory.luau` | `ServerScriptService/PlayerMatchHistory` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/PlayerStatistics.luau` | `ServerScriptService/PlayerStatistics` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/PlayerXP.luau` | `ServerScriptService/PlayerXP` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/PlayerXPConfig.luau` | `ServerScriptService/PlayerXPConfig` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ProgressionAdapter.luau` | `ServerScriptService/ProgressionAdapter` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ProgressionCatalog.luau` | `ServerScriptService/ProgressionCatalog` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ProgressionClaimDraft.luau` | `ServerScriptService/ProgressionClaimDraft` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ProgressionEvents.luau` | `ServerScriptService/ProgressionEvents` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ServerScriptService/ProgressionState.luau` | `ServerScriptService/ProgressionState` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/PlayerProgressionViews.luau` | `ReplicatedStorage/Modules/PlayerProgressionViews` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/PlayerTutorial.luau` | `ReplicatedStorage/Modules/PlayerTutorial` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/ProgressionLobbyView.luau` | `ReplicatedStorage/Modules/ProgressionLobbyView` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/ProgressionPanel.luau` | `ReplicatedStorage/Modules/ProgressionPanel` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/ProgressionUnitIndex.luau` | `ReplicatedStorage/Modules/ProgressionUnitIndex` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/UnitSkillVFX.luau` | `ReplicatedStorage/Modules/UnitSkillVFX` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/SummonCinematic.luau` | `ReplicatedStorage/Modules/SummonCinematic` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/SharedSource/Datas/ProfileTemplate.lua` | `ReplicatedStorage/Modules/DeckProfileTemplate` | `ModuleScript` | `—` | `Tạo ModuleScript` |
@@ -28,6 +43,7 @@ Bundle `hero-limits-v2` giữ 17 đích Source. PlacementRules, TowerServer và 
 | `src/ReplicatedStorage/Enemies/Zombie/Health.server.luau` | `ReplicatedStorage/Enemies/Zombie/Health` | `Script` | `Tắt` | `Khớp, giữ` |
 | `src/ReplicatedStorage/Modules/Config.luau` | `—` | `ModuleScript` | `—` | `Thử nghiệm hoặc thay thế, không nhập` |
 | `src/ReplicatedStorage/Modules/CrystalMenuTheme.luau` | `ReplicatedStorage/Modules/CrystalMenuTheme` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/BattleUITheme.luau` | `ReplicatedStorage/Modules/BattleUITheme` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/EnemyData.luau` | `—` | `ModuleScript` | `—` | `Thử nghiệm hoặc thay thế, không nhập` |
 | `src/ReplicatedStorage/Modules/EnemyMover.luau` | `ReplicatedStorage/Modules/EnemyMover` | `ModuleScript` | `—` | `Cập nhật Source` |
 | `src/ReplicatedStorage/Modules/MatchResult.luau` | `ReplicatedStorage/Modules/MatchResult` | `ModuleScript` | `—` | `Tạo ModuleScript` |

@@ -69,38 +69,84 @@ end
 local function createHealthBar(model: Model, maxHp: number)
     local head = model:FindFirstChild("Head") or model.PrimaryPart
     if not head then return end
-    
+
+    local isBoss = string.find(string.lower(model.Name), "boss") ~= nil or maxHp >= 1000
     local bg = Instance.new("BillboardGui")
     bg.Name = "HealthBarGui"
-    bg.Size = UDim2.new(4, 0, 0.5, 0)
-    bg.StudsOffset = Vector3.new(0, 3, 0)
+    bg.Size = if isBoss then UDim2.new(5.2, 0, 1.05, 0) else UDim2.new(3.8, 0, 0.85, 0)
+    bg.StudsOffset = Vector3.new(0, if isBoss then 3.8 else 3.0, 0)
     bg.AlwaysOnTop = true
+    bg.MaxDistance = if isBoss then 140 else 85
     bg.Parent = head
 
+    local nameLbl = Instance.new("TextLabel", bg)
+    nameLbl.Name = "EnemyName"
+    nameLbl.Size = UDim2.new(1, 0, 0.45, 0)
+    nameLbl.Position = UDim2.new(0, 0, 0, 0)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Font = Enum.Font.FredokaOne
+    nameLbl.TextScaled = true
+    nameLbl.TextColor3 = if isBoss then Color3.fromRGB(255, 209, 102) else Color3.fromRGB(255, 255, 255)
+    nameLbl.Text = if isBoss then ("☠ " .. model.Name) else model.Name
+    local nStroke = Instance.new("UIStroke", nameLbl)
+    nStroke.Color = Color3.fromRGB(10, 14, 24)
+    nStroke.Thickness = 1.6
+
     local barBg = Instance.new("Frame", bg)
-    barBg.Size = UDim2.new(1, 0, 1, 0)
-    barBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    barBg.Name = "BarBg"
+    barBg.Position = UDim2.new(0, 0, 0.5, 0)
+    barBg.Size = UDim2.new(1, 0, 0.48, 0)
+    barBg.BackgroundColor3 = Color3.fromRGB(17, 24, 39)
     barBg.BorderSizePixel = 0
+    barBg.ClipsDescendants = true
+
+    local stroke = Instance.new("UIStroke", barBg)
+    stroke.Color = if isBoss then Color3.fromRGB(255, 209, 102) else Color3.fromRGB(56, 72, 102)
+    stroke.Thickness = if isBoss then 1.8 else 1.2
 
     local fill = Instance.new("Frame", barBg)
     fill.Name = "Fill"
     fill.Size = UDim2.new(1, 0, 1, 0)
-    fill.BackgroundColor3 = Color3.fromRGB(230, 40, 40)
+    fill.BackgroundColor3 = if isBoss then Color3.fromRGB(244, 63, 94) else Color3.fromRGB(74, 222, 128)
     fill.BorderSizePixel = 0
 
-    local corner = Instance.new("UICorner", barBg)
-    corner.CornerRadius = UDim.new(0.3, 0)
-    local corner2 = Instance.new("UICorner", fill)
-    corner2.CornerRadius = UDim.new(0.3, 0)
+    local hpTxt = Instance.new("TextLabel", barBg)
+    hpTxt.Name = "HPText"
+    hpTxt.Size = UDim2.fromScale(1, 1)
+    hpTxt.BackgroundTransparency = 1
+    hpTxt.Font = Enum.Font.GothamBold
+    hpTxt.TextScaled = true
+    hpTxt.TextColor3 = Color3.fromRGB(255, 255, 255)
+    hpTxt.Text = string.format("%d / %d", math.floor(maxHp), math.floor(maxHp))
+    hpTxt.ZIndex = 3
+    local hStroke = Instance.new("UIStroke", hpTxt)
+    hStroke.Color = Color3.fromRGB(10, 14, 24)
+    hStroke.Thickness = 1.2
+
+    Instance.new("UICorner", barBg).CornerRadius = UDim.new(0.35, 0)
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(0.35, 0)
+    model:SetAttribute("HP", maxHp)
+    model:SetAttribute("MaxHP", maxHp)
 end
 
 local function updateHealthBar(model: Model, currentHp: number, maxHp: number)
+    model:SetAttribute("HP", math.max(0, currentHp))
     local bg = model:FindFirstChild("HealthBarGui", true)
     if bg then
         local fill = bg:FindFirstChild("Fill", true) :: Frame?
+        local pct = math.clamp(currentHp / math.max(1, maxHp), 0, 1)
         if fill then
-            local pct = math.clamp(currentHp / math.max(1, maxHp), 0, 1)
             fill.Size = UDim2.new(pct, 0, 1, 0)
+            local isBoss = string.find(string.lower(model.Name), "boss") ~= nil or maxHp >= 1000
+            if not isBoss then
+                fill.BackgroundColor3 = if pct <= 0.3 then Color3.fromRGB(248, 113, 113)
+                    elseif pct <= 0.6 then Color3.fromRGB(255, 209, 102)
+                    else Color3.fromRGB(74, 222, 128)
+            end
+        end
+        local hpTxt = bg:FindFirstChild("HPText", true) :: TextLabel?
+        if hpTxt then
+            hpTxt.Text = string.format("%d / %d", math.max(0, math.floor(currentHp)), math.floor(maxHp))
         end
     end
 end
