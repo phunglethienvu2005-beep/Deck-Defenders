@@ -48,6 +48,9 @@ try {
         'modules.StageData, modules.WaveData = StageData, WaveData',
         'local function require(name) return assert(modules[name]) end',
         wrap('StageResolver', 'src/ServerScriptService/StageResolver.luau'),
+        wrap('UnitLoadout', 'src/ReplicatedStorage/Modules/UnitLoadout.luau'),
+        'local script = {Parent = {UnitLoadout = "UnitLoadout"}}',
+        'modules.UnitLoadout = UnitLoadout',
         wrap('PlacementRules', 'src/ReplicatedStorage/Modules/PlacementRules.luau'),
         wrap('MatchResult', 'src/ReplicatedStorage/Modules/MatchResult.luau'),
         wrap('DDA', 'src/ServerScriptService/DifficultyController.luau'),
@@ -69,8 +72,10 @@ try {
         wrap('mock', 'tests/roblox-value-mocks.luau'),
         'local Vector3 = mock.Vector3',
         'local RaycastParams = {new = function() return {} end}',
-        wrap('PlacementRules', 'src/ReplicatedStorage/Modules/PlacementRules.luau'),
         wrap('UnitLoadout', 'src/ReplicatedStorage/Modules/UnitLoadout.luau'),
+        'local script = {Parent = {UnitLoadout = "UnitLoadout"}}',
+        'local function require(name) assert(name == "UnitLoadout"); return UnitLoadout end',
+        wrap('PlacementRules', 'src/ReplicatedStorage/Modules/PlacementRules.luau'),
         source('tests/HeroPlacement.spec.luau').replace('-- SERVER_HANDLERS', () =>
             section('local requestTimes = {}', '-- UPGRADE / SELL / TARGET MODE REMOTES') + '\n' +
             section('local function getUpgradeCost', 'RE_SetTargetMode.OnServerEvent:Connect')),
@@ -87,11 +92,16 @@ try {
         'assert(table.concat(slots, "|") == "|CrimsonHero")',
         'assert(not UnitLoadout.change(slots, {CrimsonHero = 1}, "Equip", "IceHero"))',
         'assert(UnitLoadout.change(slots, owned, "Equip", "IceHero"))',
-        'assert(#slots == 2 and UnitLoadout.contains(table.concat(slots, "|"), "IceHero"))',
+        'assert(UnitLoadout.unlockedSlots == 6 and UnitLoadout.contains(table.concat(slots, "|"), "IceHero"))',
+        'for _, id in ipairs({"Xiao", "D4C", "KingCrimson", "Flame"}) do owned[id] = 1; assert(UnitLoadout.change(slots, owned, "Equip", id)) end',
+        'assert(table.concat(slots, "|") == "IceHero|CrimsonHero|Xiao|D4C|KingCrimson|Flame")',
+        'assert(not UnitLoadout.change(slots, {TuskAct4 = 1}, "Equip", "TuskAct4"))',
+        'assert(table.concat(UnitLoadout.slots("Xiao|TuskAct4|Flame"), "|") == "Xiao||Flame")',
+        'local oldSlots = {"Xiao", "TuskAct4", "Flame"}; assert(UnitLoadout.change(oldSlots, owned, "Equip", "D4C") and oldSlots[2] == "D4C")',
         'assert(UnitLoadout.change(slots, owned, "UnequipAll"))',
         'assert(not UnitLoadout.hasUnits(table.concat(slots, "|")) and owned.IceHero == 1 and owned.CrimsonHero == 1)',
-        'assert(not UnitLoadout.contains("||IceHero", "IceHero"))',
-        'return "PASS: loadout ownership, duplicate prevention, slot retention, locked slots and Unequip All"',
+        'assert(not UnitLoadout.contains("||||||IceHero", "IceHero"))',
+        'return "PASS: six-slot loadout, ownership, duplicate prevention, slot retention and Unequip All"',
     ].join('\n');
     const [loadoutResult] = await state.loadstring(loadoutTest, 'UnitLoadout.spec', true)();
     console.log(loadoutResult);

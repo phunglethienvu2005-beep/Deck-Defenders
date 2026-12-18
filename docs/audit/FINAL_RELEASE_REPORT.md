@@ -1,3 +1,70 @@
+# Deck Defenders v1.0 · Báo cáo chuẩn bị phát hành
+
+**18/12/2026 · Chờ duyệt phát hành.** Nhánh `audit/full-project-review`, BuildVersion `hero-limits-v2`. SHA-256 của dữ liệu bundle do makeBundle tính là `63f8d50678d1d30275d8669104fffb70f7613cc6719ca4ad3e45f18fa1b77bad`. Đây là định danh của 45 đích và cấu hình đồng bộ, không phải hash toàn bộ RBXL.
+
+## Đối chiếu trước và sau
+
+[Đo đạc Carbon, mục 3](CARBON_OPTIMIZATION_PROGRESS.md) dùng 22 trụ thuộc 11 loại Unit, 30 quái di chuyển, cửa sổ 4,5 giây trong Studio. Các hàng còn lại có nguồn và mốc riêng.
+
+| Chỉ số | Trước | Sau | Cách đọc |
+|---|---:|---:|---|
+| FPS trung bình server | 59,3 | 59,6 | +0,3 FPS. Thiếu FPS trung bình client |
+| Frame time trung bình server | 16,86 ms | 16,79 ms | −0,07 ms |
+| Frame time P95 server | 18,07 ms | 18,14 ms | **Tăng 0,07 ms**, đuôi phân phối chậm hơn ở mẫu này |
+| Frame time P95 client | 68,03 ms | 67,67 ms | −0,36 ms. Không suy ra FPS trung bình từ P95 |
+| Luau Heap server (KB) | 104 269 → 110 758 | 88 093 → 93 125 | Mức tăng 6 489 → 5 032 KB, giảm 1 457 KB (22,45% xấp xỉ). Không đo tổng RAM hay chứng minh hết rò rỉ |
+| Lỗi gameplay và vòng đời Phase 1 | 8 mục | 8 có bản sửa | [BUG_REPORT](BUG_REPORT.md), DD-01–04, 09–11, 13 |
+| Lỗi kiểm soát truy cập và lệnh Phase 1 | 4 mục | 4 có bản sửa | DD-05–07, 12. [Rà soát bảo mật](SECURITY_REPORT.md) |
+| Test tự động Node | 7 PASS ở [mốc trước](RUNTIME_TEST_REPORT.md) | 11/11 PASS | Bộ test đã mở rộng. Không suy ra số lỗi giảm từ số test |
+| Cleanup | DD-03 ghi nhận trụ và worker vượt vòng đời | 0 Enemy, 0 Tower, 0 VFX tại Victory và Intermission đầu khi Replay | [Final QA](FINAL_QA_REPORT.md), bộ đếm VFX có phạm vi. Sell Zuki dọn bản sao sau khoảng 49 ms |
+| Fixed và DDA | Fixed giữ 1 | DDA đã quan sát 1 → 1,2452875 | Hai chế độ ở hai Act khác nhau. Không phải phép đo cải thiện trước và sau |
+
+Số lỗi là cách phân nhóm 12 mục ghi “Đã sửa” trong Phase 1, mỗi ID tính một lần. Không tính các mục mở hay cộng thêm thay đổi Phase 2 vào cùng mẫu. Chưa có tổng lỗi tồn tại toàn game. Tổng sát thương trong hai mẫu Carbon khác nhau (2 706 và 2 775), số popup quan sát được cũng khác (0 và 240). Không coi đây là thử nghiệm đối chứng dài hạn.
+
+### Bằng chứng DDA
+
+[Telemetry lịch sử](RUNTIME_TEST_REPORT.md) thuộc build `sync-7a71189a55df`. Act 3 Normal Fixed, baseline `stone-path-v1`, thắng 15/15 wave, Boss 3 200 HP. Act 1 Normal DDA, baseline `void-legacy-v1`, thắng 5/5 wave. Hệ số áp dụng lần lượt 1 → 1,035 → 1,09275 → 1,1652875 → 1,2452875, giá trị kế tiếp 1,25. Không chuyển kết quả này thành PASS của RC mới. So sánh cùng Act trên RC vẫn **BLOCKED**. Chưa có bằng chứng về thay đổi tỷ lệ thắng của người chơi.
+
+## Kiểm tra phát hành
+
+- **PASS Source ngày 18/12**. Đọc đúng `reports/local/DeckDefenders-hero-limits-v2-RC.rbxl`. Parser xác minh 45/45 đường dẫn duy nhất, lớp và nội dung sau chuẩn hóa xuống dòng và bỏ newline cuối. So sánh thô trước chuẩn hóa không khớp tuyệt đối. MCP Edit Mode so khớp 45/45 theo fingerprint của công cụ (độ dài UTF-8 và hai checksum). GameManager ghi `hero-limits-v2`, EnableDDA tắt. Không chạy Apply hay lưu đè place.
+- **PASS regression Node** trên Node 24.22.1. Hai bộ test đồng bộ và telemetry. [Spec Luau và runtime](FINAL_QA_REPORT.md) là kết quả đợt QA trước, không chạy lại Play Test trong lượt làm tài liệu.
+- **PASS có giới hạn ở đợt QA trước**. Victory, Replay, Return, Defeat bằng fixture HP, Claim Collector trong bộ nhớ, Level Up và Upgrade Panel trên iPhone 6 Plus mô phỏng. Kiểm thử hitbox dùng fixture.
+- **NOT RUN** với ma trận quái thật ngoài biên Broly/Gojo, đếm Connection/Tween qua nhiều trận và rà hết các tab tiến trình trên thiết bị thật.
+- **BLOCKED** với persistence và kiểm tra session lock sau reconnect. PlaceId và GameId bằng 0, hồ sơ QA trong bộ nhớ. Không bật dịch vụ API, không ghi kho chính thức. Không thử vượt cơ chế duyệt DDA.
+
+## Điều kiện trước khi đưa lên GitHub
+
+Kiểm tra ngày 18/12 cho thấy `git diff --check` sạch. Tất cả 25 liên kết và ảnh trong README có đích cục bộ đúng tên hoặc repository đã xác nhận qua GitHub. Kết quả kiểm tra được ghi nhận trước khi công bố tài liệu. Việc kiểm tra này không xác nhận quyền phát hành tài nguyên.
+
+1. Kho GitHub công khai. Nhánh đang có nhiều chỉnh sửa và tệp mới từ các đợt phát triển trước. Chưa stage. Đối chiếu từng hunk, đặc biệt các module và báo cáo Antigravity. Không dùng `git add .`.
+2. Quét theo mẫu token phổ biến, khóa riêng, Bearer và khóa gán trực tiếp trên tệp Git cùng tệp mới không bị ignore không phát hiện chuỗi khớp trong lượt rà soát. Đây không phải kiểm toán toàn lịch sử hay nội dung nén. **Chưa thông qua quyền riêng tư** vì UserId kiểm thử nằm ở `LobbyService.server.luau`. Định danh tương ứng đã được ẩn trong báo cáo Carbon trước khi đưa tài liệu lên GitHub. Tách định danh khỏi Source công khai, ẩn thông tin trong bản tài liệu phát hành và kiểm tra lại bundle sau khi có thay đổi. README mới bỏ thông tin cá nhân. Cần kiểm tra lịch sử đã công khai riêng.
+3. `.superbullet-port` và RBXL nền đã được theo dõi trước đó. Ignore chỉ có hiệu lực với tệp chưa theo dõi. Cần ngừng theo dõi tệp cổng cục bộ trước khi chốt và xử lý quyền của RBXL nền mà không làm hỏng đầu vào regression. Không đưa RC, bundle sinh tự động, log hoặc profile thật lên Git.
+4. Hoàn tất [đối chiếu quyền](../../THIRD_PARTY_NOTICES.md) cho thư viện, nhân vật, asset và ảnh/video. Bổ sung link trải nghiệm khi chủ dự án cung cấp URL đã xác minh. Chưa có quyền phân phối RC kèm release.
+5. Sau khi xử lý các điểm trên, kiểm tra lại diff đã stage, regression, fingerprint và đúng commit đích. Chỉ tạo tag trên commit đã duyệt. Cần xác nhận riêng trước merge, push hoặc publish.
+
+## GitHub Release Notes · Bản nháp
+
+**Deck Defenders v1.0 — Phòng thủ theo đội hình và thử nghiệm DDA**
+
+Chọn sáu Unit từ bộ sưu tập 11 nhân vật, xây phòng tuyến và quản lý Yen qua từng wave. Standard Banner hỗ trợ triệu hồi một hoặc mười lượt. Theo dõi hành trình qua Level, Quest, Achievement, Daily Rewards, Unit Index và lịch sử trận.
+
+Bản này sửa lỗi đồng bộ Yen và kết thúc trận, ràng buộc quyền đặt và bán trụ, cải thiện cleanup khi Replay và bố cục nâng cấp trên màn hình nhỏ. Công cụ telemetry giúp đối chiếu Fixed với DDA theo từng wave.
+
+**Giới hạn**. Cần bản RC được cấp quyền để chơi đủ nội dung. Chưa nghiệm thu lưu liên phiên, so sánh Fixed–DDA cùng điều kiện và hiệu năng dài hạn. [Hướng dẫn và demo](../../README.md) · [Kết quả QA](FINAL_QA_REPORT.md).
+
+| Thành phần Git | Dự kiến |
+|---|---|
+| Commit | `Release Deck Defenders v1.0` |
+| Tag có chú thích | `v1.0` trên commit phát hành đã duyệt |
+| Trạng thái | Chưa tạo commit phát hành Source, tag, merge hoặc publish. Tài liệu được phép commit và push riêng trên nhánh kiểm toán. |
+
+---
+
+## Tư liệu lịch sử trước v1.0
+
+Các trạng thái bên dưới chỉ áp dụng tại thời điểm ghi nhận của từng giai đoạn.
+
 # Deck Defenders — Phase 4 Final Release Report
 
 ## Rà soát theo skill

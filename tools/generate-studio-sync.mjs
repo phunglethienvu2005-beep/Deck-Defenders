@@ -48,7 +48,7 @@ export function makeBundle(manifest, inventory, readSource) {
     const entries = manifest.entries.map(entry => {
         if (!pathPattern.test(entry.path) || covered.has(entry.path)) throw new Error('Invalid or duplicate destination: ' + entry.path);
         if (!['Script', 'LocalScript', 'ModuleScript'].includes(entry.className)) throw new Error('Invalid class: ' + entry.path);
-        if (!/^src\/[A-Za-z0-9_./]+\.luau$/.test(entry.source) || entry.source.split('/').includes('..')) {
+        if (!/^src\/[A-Za-z0-9_./]+\.luau?$/.test(entry.source) || entry.source.split('/').includes('..')) {
             throw new Error('Invalid source path: ' + entry.source);
         }
         covered.add(entry.path);

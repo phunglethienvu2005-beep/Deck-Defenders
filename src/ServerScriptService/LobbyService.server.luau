@@ -9,6 +9,7 @@ local Modules = ReplicatedStorage:WaitForChild("Modules")
 local StageResolver = require(script.Parent:WaitForChild("StageResolver"))
 local StageData = require(Modules:WaitForChild("StageData"))
 local UnitLoadout = require(Modules:WaitForChild("UnitLoadout"))
+local PlacementRules = require(Modules:WaitForChild("PlacementRules"))
 
 local function getOrCreateFolder(parent, name)
 	local f = parent:FindFirstChild(name)
@@ -49,6 +50,39 @@ local TIPS = {
 }
 
 local playerProfiles = {}
+local SummonTransaction = require(script.Parent:WaitForChild("SummonTransaction"))
+local ProfileTemplate = require(ReplicatedStorage.Modules:WaitForChild("DeckProfileTemplate"))
+local summonRemote = getOrCreateRemote(Remotes, "RemoteFunction", "DeckSummon")
+local summonRandom = Random.new()
+local persistentTest = RunService:IsStudio() and game:GetAttribute("DeckUsePersistentTestProfiles") == true
+local profileStore
+local profileLibrary
+local sessions = {}
+local loadingProfiles = {}
+local savingSummons = {}
+if persistentTest then
+	profileLibrary = require(script.Parent:WaitForChild("DeckProfileStore"))
+	profileStore = profileLibrary.New("DeckDefenders_Test_V1", ProfileTemplate)
+end
+
+local function openTestProfile(player)
+	if not persistentTest or sessions[player] or loadingProfiles[player] then return end
+	loadingProfiles[player] = true
+	while profileLibrary.DataStoreState == "NotReady" and player.Parent == Players do task.wait(.1) end
+	if player.Parent == Players and profileLibrary.DataStoreState == "Access" then
+		local session = profileStore:StartSessionAsync("Player_" .. player.UserId, {
+			Cancel = function() return player.Parent ~= Players end,
+		})
+		if session and player.Parent == Players then
+			session:Reconcile()
+			session.OnSessionEnd:Connect(function() sessions[player] = nil end)
+			sessions[player] = session
+		elseif session then
+			session:EndSession()
+		end
+	end
+	loadingProfiles[player] = nil
+end
 local parties = {}
 local playerToParty = {}
 local actionCooldowns = {}
@@ -69,9 +103,11 @@ local function getPlayerData(player)
 		return playerProfiles[player.UserId]
 	end
 
+	-- Seed only the designated developer's in-memory Studio profile.
+	local isGemsTestAccount = RunService:IsStudio() and not persistentTest and player.UserId == 660950245
 	local defaultData = {
 		gold = 15000,
-		gems = 850,
+		gems = if isGemsTestAccount then 9999999999 else 850,
 		level = StageResolver.DEMO_LEVEL,
 		ownedUnits = {},
 		loadout = table.clone(UnitLoadout.starters),
@@ -83,10 +119,244 @@ local function getPlayerData(player)
 	}
 
 	for _, id in ipairs(UnitLoadout.starters) do defaultData.ownedUnits[id] = 1 end
+	if RunService:IsStudio() then
+		for id, info in pairs(UnitLoadout.units) do
+			if info.studioOnly then defaultData.ownedUnits[id] = 1 end
+		end
+	end
 	player:SetAttribute("DeckOwnedUnits", HttpService:JSONEncode(defaultData.ownedUnits))
 	player:SetAttribute("DeckLoadout", table.concat(defaultData.loadout, "|"))
+	if RunService:IsStudio() then
+		local summon = table.clone(ProfileTemplate)
+		summon.Gems = defaultData.gems
+		summon.Level = defaultData.level
+		summon.OwnedUnits = table.clone(ProfileTemplate.OwnedUnits)
+		summon.UnitLevels = table.clone(ProfileTemplate.UnitLevels)
+		summon.UnitShards = {}
+		defaultData.summon = summon
+		defaultData.summonSequence = 0
+		player:SetAttribute("DeckGems", summon.Gems)
+	end
 	playerProfiles[player.UserId] = defaultData
 	return defaultData
+end
+
+local function refreshPersistentLobby(player, lobby)
+	if not persistentTest then return true end
+	local session = sessions[player]
+	if not session or not session:IsActive() then return false end
+	if lobby.summon ~= session.Data and not savingSummons[player] then
+		local data = session.Data
+		lobby.summon, lobby.summonSequence, lobby.lastSummon = data, data.SummonSequence, data.LastSummon
+		lobby.gems, lobby.gold, lobby.level, lobby.loadout = data.Gems, data.Gold, data.Level, table.clone(data.Loadout)
+		for id in pairs(data.OwnedUnits) do lobby.ownedUnits[id] = data.UnitLevels[id] or 1 end
+		player:SetAttribute("DeckGems", data.Gems)
+		player:SetAttribute("DeckOwnedUnits", HttpService:JSONEncode(lobby.ownedUnits))
+		player:SetAttribute("DeckLoadout", table.concat(lobby.loadout, "|"))
+	end
+	return true
+end
+
+local tierOdds = { Rare = 65, Epic = 25, Legendary = 8.99, Mythic = 1, Secret = 0.01 }
+local function availableBanner()
+	local banner, counts = {}, {}
+	for id, info in pairs(UnitLoadout.units) do
+		if info.summonable then
+			local model = ReplicatedStorage.Towers:FindFirstChild(id)
+			if model and PlacementRules.validTemplate(model) then
+				banner[id] = info
+				counts[info.rarity] = (counts[info.rarity] or 0) + 1
+			end
+		end
+	end
+	return banner, counts
+end
+
+local Progression = require(script.Parent:WaitForChild("ProgressionAdapter"))
+local ProgressionEvents = require(script.Parent:WaitForChild("ProgressionEvents"))
+local Goals = require(script.Parent:WaitForChild("ProgressionState"))
+local Attendance = require(script.Parent:WaitForChild("DailyAttendance"))
+local History = require(script.Parent:WaitForChild("PlayerMatchHistory"))
+local Statistics = require(script.Parent:WaitForChild("PlayerStatistics"))
+local XP = require(script.Parent:WaitForChild("PlayerXP"))
+local Index = require(ReplicatedStorage.Modules:WaitForChild("ProgressionUnitIndex"))
+local Tutorial = require(ReplicatedStorage.Modules:WaitForChild("PlayerTutorial"))
+local progressionRemote = getOrCreateRemote(Remotes, "RemoteFunction", "DeckProgression")
+local lastProgressionRequest = {}
+local progressionMatches = {}
+
+local function publishProgression(player, lobby, draft)
+	local session = sessions[player]
+	if persistentTest then
+		if not session or not session:IsActive() then return false end
+		session.Data = draft
+	end
+	lobby.summon, lobby.level, lobby.gems = draft, draft.Level, draft.Gems
+	player:SetAttribute("DeckGems", draft.Gems)
+	player:SetAttribute("DeckLevel", draft.Level)
+	player:SetAttribute("DeckXP", draft.XP or 0)
+	player:SetAttribute("DeckXPRequired", XP.snapshot(draft).required)
+	return true
+end
+
+local function stageProgression(profile, kind, result, count)
+	local content = profile.ContentProgression
+	local cursors = content and content.eventCursors
+	return Progression.stageEvent(profile, {
+		kind = kind, sequence = ((cursors and cursors[kind]) or 0) + 1, result = result, count = count,
+	}, UnitLoadout.units, os.time())
+end
+
+local tutorialEvents = {unitPlaced = "unitPlaced", unitUpgraded = "unitUpgraded", waveCompleted = "waveCompleted"}
+ProgressionEvents.bind(function(player, kind, result)
+	if not RunService:IsStudio() or savingSummons[player] or player.Parent ~= Players then return end
+	local lobby = getPlayerData(player)
+	if not refreshPersistentLobby(player, lobby) then return end
+	if kind == "matchStarted" then
+		progressionMatches[player] = {xp = 0, units = {}}
+	end
+	if kind == "matchStarted" or kind == "unitEquipped" or kind == "stageSelected" then
+		local draft, content = Progression.migrate(lobby.summon)
+		if draft and Tutorial.advance(content.tutorial, kind) then publishProgression(player, lobby, draft) end
+		return
+	end
+	local match = progressionMatches[player]
+	if kind == "matchFinalized" and match then
+		result = table.clone(result)
+		result.xpBeforeFinalization = match.xp
+		result.units = {}
+		for unit in pairs(match.units) do table.insert(result.units, unit) end
+		table.sort(result.units)
+	end
+	local draft, receipt = stageProgression(lobby.summon, kind, result)
+	if draft then
+		if tutorialEvents[kind] then Tutorial.advance(draft.ContentProgression.tutorial, tutorialEvents[kind]) end
+		if kind == "matchFinalized" and receipt.xp > 0 then
+			Tutorial.advance(draft.ContentProgression.tutorial, "rewardReceived")
+		end
+		if publishProgression(player, lobby, draft) and match then
+			match.xp += receipt.xp
+			if kind == "unitPlaced" and type(result) == "string" then match.units[result] = true end
+			if kind == "matchFinalized" then progressionMatches[player] = nil end
+		end
+	end
+end)
+
+local function progressionSnapshot(lobby, profile, now)
+	local content = profile.ContentProgression
+	local rates = {}
+	local banner, counts = availableBanner()
+	for id, info in pairs(banner) do rates[id] = tierOdds[info.rarity] / counts[info.rarity] end
+	return {
+		goals = Goals.snapshot(content.goals, now), attendance = Attendance.snapshot(content.attendance, now),
+		index = Index.snapshot(UnitLoadout.units, lobby.ownedUnits, rates),
+		history = History.query(content.history, "QA"), stats = Statistics.snapshot(content.statistics, UnitLoadout.units, lobby.ownedUnits),
+		tutorial = Tutorial.snapshot(content.tutorial), xp = XP.snapshot(profile), gems = profile.Gems,
+	}
+end
+
+progressionRemote.OnServerInvoke = function(player, action, group, id, period)
+	if not RunService:IsStudio() or savingSummons[player] then return {error = "Unavailable"} end
+	if action ~= "snapshot" and action ~= "claim" and action ~= "skip" and action ~= "replay" and action ~= "tutorialUI" then
+		return {error = "InvalidAction"}
+	end
+	local tickNow = os.clock()
+	if tickNow - (lastProgressionRequest[player] or -math.huge) < .15 then return {error = "Busy"} end
+	lastProgressionRequest[player] = tickNow
+	local lobby = getPlayerData(player)
+	if not refreshPersistentLobby(player, lobby) then return {error = "ProfileUnavailable"} end
+	local now = os.time()
+	local draft, content = Progression.migrate(lobby.summon)
+	if not draft then return {error = content} end
+	Goals.observeCollection(content.goals, UnitLoadout.units, lobby.ownedUnits, now)
+	if action == "claim" then
+		if player:GetAttribute("DeckMatchId") then return {error = "InMatch"} end
+		local reward
+		draft, reward = Progression.stageClaim(draft, {group = group, id = id, period = period}, now, true)
+		if not draft then return {error = reward} end
+		local revision = (draft.ContentProgression.claimRevision or 0) + 1
+		draft.ContentProgression.claimRevision = revision
+		if persistentTest then
+			local session = sessions[player]
+			savingSummons[player] = true
+			session.Data = draft
+			session:Save()
+			local deadline = os.clock() + 12
+			local function acknowledged()
+				local saved = session.LastSavedData and session.LastSavedData.ContentProgression
+				return saved and (saved.claimRevision or 0) >= revision
+			end
+			while session:IsActive() and not acknowledged() and os.clock() < deadline do task.wait(.12) end
+			savingSummons[player] = nil
+			if not session:IsActive() or not acknowledged() then
+				if session:IsActive() then session:EndSession() end
+				return {error = "SavePending"}
+			end
+		end
+	elseif action == "skip" then
+		Tutorial.skip(content.tutorial)
+	elseif action == "replay" then
+		Tutorial.replay(content.tutorial)
+	elseif action == "tutorialUI" then
+		-- These cosmetic steps grant nothing. Gameplay steps only advance server-side.
+		if group ~= "collectionOpened" and group ~= "playOpened" then
+			return {error = "InvalidStep"}
+		end
+		Tutorial.advance(content.tutorial, group)
+	end
+	if action ~= "snapshot" and not publishProgression(player, lobby, draft) then return {error = "ProfileUnavailable"} end
+	return progressionSnapshot(lobby, draft, now)
+end
+
+summonRemote.OnServerInvoke = function(player, count, sequence)
+	if not RunService:IsStudio() or player:GetAttribute("DeckMatchId") then return {error = "Unavailable"} end
+	if count ~= 0 and count ~= 1 and count ~= 10 then return {error = "InvalidCount"} end
+	local lobby = getPlayerData(player)
+	if savingSummons[player] then return {error = "SavePending"} end
+	if not refreshPersistentLobby(player, lobby) then return {error = "ProfileUnavailable"} end
+	local data = lobby.summon
+	local banner, counts = availableBanner()
+	if count == 0 then
+		local rates = {}
+		for id, info in pairs(banner) do rates[id] = tierOdds[info.rarity] / counts[info.rarity] end
+		return {gems = data.Gems, legendary = data.LegendaryPity, mythic = data.MythicPity,
+			sequence = lobby.summonSequence, rates = rates}
+	end
+	if typeof(sequence) ~= "number" then return {error = "InvalidSequence"} end
+	if sequence == lobby.summonSequence and lobby.lastSummon then return lobby.lastSummon end
+	if sequence ~= lobby.summonSequence + 1 then return {error = "InvalidSequence"} end
+	if not checkCooldown(player, 0.35) then return {error = "Busy"} end
+	local staged, results = SummonTransaction.stage(data, banner, count, summonRandom)
+	if not staged then return {error = results} end
+	local progressed = stageProgression(staged, "summonCommitted", nil, count)
+	if progressed then staged = progressed end
+	local receipt = {gems = staged.Gems, legendary = staged.LegendaryPity, mythic = staged.MythicPity,
+		sequence = sequence, results = results}
+	if persistentTest then
+		local session = sessions[player]
+		savingSummons[player] = true
+		staged.SummonSequence, staged.LastSummon = sequence, receipt
+		staged.Loadout = table.clone(lobby.loadout)
+		session.Data = staged
+		session:Save()
+		local deadline = os.clock() + 12
+		while session:IsActive() and os.clock() < deadline
+			and (session.LastSavedData.SummonSequence or 0) < sequence do task.wait(.12) end
+		savingSummons[player] = nil
+		if (session.LastSavedData.SummonSequence or 0) < sequence then
+			-- The write may have succeeded without an acknowledgement. Require a fresh session before retrying.
+			session:EndSession()
+			return {error = "SavePending"}
+		end
+	end
+	lobby.summon = staged
+	lobby.summonSequence = sequence
+	lobby.gems = staged.Gems
+	for id in pairs(staged.OwnedUnits) do lobby.ownedUnits[id] = staged.UnitLevels[id] or 1 end
+	lobby.lastSummon = receipt
+	player:SetAttribute("DeckGems", staged.Gems)
+	player:SetAttribute("DeckOwnedUnits", HttpService:JSONEncode(lobby.ownedUnits))
+	return lobby.lastSummon
 end
 
 local function equippedUnits(profile)
@@ -287,6 +557,7 @@ RF_GetLobbyData.OnServerInvoke = function(player)
 	if now - (lobbyReadAt[player] or -math.huge) < 0.5 then return nil end
 	lobbyReadAt[player] = now
 	local data = getPlayerData(player)
+	if not refreshPersistentLobby(player, data) then return nil end
 	local partyId = playerToParty[player]
 	local party = partyId and parties[partyId]
 	if not party then
@@ -318,16 +589,33 @@ RE_PartyAction.OnServerEvent:Connect(function(player, action, payload)
 
 	local partyId = playerToParty[player]
 	local party = partyId and parties[partyId]
-	if not party or party.inMatch then return end
 	if action == "Equip" or action == "Unequip" or action == "UnequipAll" then
-		if player:GetAttribute("DeckMatchId") or StageResolver.selected(player) then return end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not party or party.inMatch or player:GetAttribute("DeckMatchId") or not root or not root:IsA("BasePart")
+			or PlacementRules.inBattle(root.Position, 200) then
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, "LobbyOnly")
+			return
+		end
 		local profile = getPlayerData(player)
-		if UnitLoadout.change(profile.loadout, profile.ownedUnits, action, payload) then
-			player:SetAttribute("DeckLoadout", table.concat(profile.loadout, "|"))
+		if savingSummons[player] or not refreshPersistentLobby(player, profile) then
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, "ProfileUnavailable")
+			return
+		end
+		local changed, reason = UnitLoadout.change(profile.loadout, profile.ownedUnits, action, payload)
+		if changed then
+			if persistentTest then sessions[player].Data.Loadout = table.clone(profile.loadout) end
+			if action == "Equip" then ProgressionEvents.record(player, "unitEquipped") end
+			local encoded = table.concat(profile.loadout, "|")
+			player:SetAttribute("DeckLoadout", encoded)
 			syncParty(party)
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, "OK")
+		else
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, reason)
 		end
 		return
 	end
+	if not party or party.inMatch then return end
 
 	if action == "SetStage" and party.leader == player then
 		if typeof(payload) ~= "table" then return end
@@ -343,6 +631,7 @@ RE_PartyAction.OnServerEvent:Connect(function(player, action, payload)
 				act = act,
 				difficulty = difficulty
 			}
+			ProgressionEvents.record(player, "stageSelected")
 			syncParty(party)
 		end
 
@@ -492,9 +781,14 @@ end)
 
 Players.PlayerAdded:Connect(function(player)
 	createParty(player)
+	task.spawn(openTestProfile, player)
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	lastProgressionRequest[player] = nil
+	progressionMatches[player] = nil
+	local session = sessions[player]
+	if session then session:EndSession() end
 	leaveParty(player, false)
 	playerProfiles[player.UserId] = nil
 	actionCooldowns[player.UserId] = nil

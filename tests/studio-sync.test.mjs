@@ -17,7 +17,7 @@ test('RBXL inventory identifies the display script and Zombie AnimationContent U
     const references = inventory.scripts.filter(script => /\b507770000\b/.test(script.source));
     assert.deepEqual(references.map(script => script.path), idle.source.includes('507770000') ? [idlePath] : []);
     if (references.length === 0) {
-        assert.equal(idle.source, readSource('src/Workspace/CrimsonHero/IdleAnimation.server.luau').trim());
+        assert.equal(idle.source, readSource('src/Workspace/CrimsonHero/IdleAnimation.server.luau').replaceAll('\r\n', '\n').trim());
     }
     assert.ok(inventory.animationJoints.includes('Workspace/CrimsonHero/UpperTorso/Waist'));
     assert.equal(inventory.animations.length, 10);
@@ -36,16 +36,24 @@ test('an already synchronized RBXL keeps matching modules and rejects conflictin
         /Unexpected existing module Source/);
 });
 
+test('Rojo preserves Studio-owned ScreenGui content alongside synced controllers', () => {
+    for (const name of ['AnimePlayMenuUI', 'BattleStartGui', 'GameUI', 'LobbyUI', 'UnitInfoGui']) {
+        const metadata = JSON.parse(readSource(`src/StarterGui/${name}/init.meta.json`));
+        assert.equal(metadata.className, 'ScreenGui', name);
+        assert.equal(metadata.ignoreUnknownInstances, true, name);
+    }
+});
+
 test('sync manifest agrees with RBXL classes and documented destinations', () => {
     const report = readSource('docs/audit/SOURCE_SYNC_MANIFEST.md');
-    assert.equal(bundle.entries.length, 22);
+    assert.equal(bundle.entries.length, 45);
     const idle = bundle.entries.find(entry => entry.path === 'Workspace/CrimsonHero/IdleAnimation');
     assert.equal(idle.className, 'Script');
     assert.ok(idle.baseline);
     assert.equal(idle.create, undefined);
     assert.match(idle.source, /TweenService/);
     assert.doesNotMatch(idle.source, /507770000|LoadAnimation/);
-    assert.equal(bundle.entries.filter(entry => entry.create).length, 9);
+    assert.equal(bundle.entries.filter(entry => entry.create).length, 31);
     assert.equal(bundle.entries.find(entry => entry.path === 'ServerScriptService/PlayerDash').className, 'Script');
     assert.equal(bundle.entries.find(entry => entry.path === 'StarterPlayer/StarterPlayerScripts/PlayerDash').className, 'LocalScript');
     for (const entry of manifest.entries) {
@@ -81,7 +89,7 @@ test('the v2 bundle blocks active alternate Tower writers and carries the approv
     assert.equal(bundle.oneClickFromBuildVersion, 'hero-limits-v2');
     assert.equal(bundle.entries.filter(entry => entry.rcSeedSource).length, 5);
     const placement = bundle.entries.find(entry => entry.path === 'StarterPlayer/StarterPlayerScripts/PlacementClient');
-    assert.equal(placement.rcUpdateSource, '26973:1650189876:4180624148');
+    assert.equal(placement.rcUpdateSource, '27116:2616231906:1310401816');
     const mismatchedRC = {...manifest, entries: manifest.entries.map(entry =>
         entry.path === placement.path ? {...entry, rcUpdateSource: '0:0:0'} : entry)};
     assert.throws(() => makeBundle(mismatchedRC, inventory, readSource), /RC update Source/);

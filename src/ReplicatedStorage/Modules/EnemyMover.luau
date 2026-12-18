@@ -1,11 +1,10 @@
--- EnemyMover: He thong di chuyen quai theo Waypoints kem Animation di bo (Walking Cycle)
+-- EnemyMover: Centralized Heartbeat + BulkMoveTo Waypoint Movement & Walk Cycle
 -- ReplicatedStorage.Modules.EnemyMover
 
 local RunService = game:GetService("RunService")
 
 local EnemyMover = {}
 
--- Cache danh sach Waypoints (sort theo ten WP1, WP2, ...)
 local _waypoints = nil
 local function getWaypoints()
     if _waypoints then return _waypoints end
@@ -35,12 +34,216 @@ local function getWaypoints()
     return _waypoints
 end
 
--- Luu trang thai tung enemy: [model] = { thread, active, joints, baseC0, animTrack }
-local _activeEnemies = {}
+-- Shared RaycastParams (Enemies & Towers folders excluded once -> zero per-enemy table allocations)
+local _sharedRayParams = RaycastParams.new()
+_sharedRayParams.FilterType = Enum.RaycastFilterType.Exclude
+local _filterDirty = true
 
-------------------------------------------------------------------------
--- StartMoving: Bat dau di chuyen enemy theo waypoints voi animation buoc di
-------------------------------------------------------------------------
+local function getSharedRayParams()
+    if _filterDirty then
+        local filter = {}
+        for _, name in ipairs({"Waypoints", "Towers", "Enemies", "VFX", "EnemySpawn", "EnemyBase"}) do
+            local inst = workspace:FindFirstChild(name)
+            if inst then table.insert(filter, inst) end
+        end
+        _sharedRayParams.FilterDescendantsInstances = filter
+        _filterDirty = false
+    end
+    return _sharedRayParams
+end
+
+local _activeEnemies = {}
+local _activeList = {}
+local _heartbeatConn = nil
+local _bulkParts = {}
+local _bulkCFrames = {}
+local _staggerSeed = 0
+
+local RAD_30 = math.rad(30)
+local RAD_82 = math.rad(82)
+local RAD_7  = math.rad(7)
+local RAD_6  = math.rad(6)
+local RAD_5  = math.rad(5)
+local RAD_4  = math.rad(4)
+local RAD_2_5 = math.rad(2.5)
+local GROUND_RAY_VEC = Vector3.new(0, -20, 0)
+
+local function resetStateVisuals(state)
+    if state.animTrack then
+        pcall(function()
+            state.animTrack:Stop()
+            state.animTrack:Destroy()
+        end)
+        state.animTrack = nil
+    end
+    if state.baseC0 then
+        for m, c0 in pairs(state.baseC0) do
+            if m.Parent then m.C0 = c0 end
+        end
+    end
+end
+
+local function stepAllEnemies(rawDt)
+    local dt = if rawDt > 0.1 then 0.033 else rawDt
+    local waypoints = getWaypoints()
+    local wpCount = #waypoints
+    if wpCount == 0 then return end
+
+    local nowClock = os.clock()
+    local rayParams = getSharedRayParams()
+    local moveCount = 0
+    local finishedCallbacks = nil
+
+    for idx = #_activeList, 1, -1 do
+        local enemyModel = _activeList[idx]
+        local state = _activeEnemies[enemyModel]
+        if not state or not state.active or not enemyModel.Parent or not state.root.Parent then
+            if state then
+                state.active = false
+                _activeEnemies[enemyModel] = nil
+                resetStateVisuals(state)
+            end
+            local last = #_activeList
+            _activeList[idx] = _activeList[last]
+            _activeList[last] = nil
+            continue
+        end
+
+        local wp = waypoints[state.wpIndex]
+        if not wp then
+            state.active = false
+            _activeEnemies[enemyModel] = nil
+            local last = #_activeList
+            _activeList[idx] = _activeList[last]
+            _activeList[last] = nil
+            resetStateVisuals(state)
+            if state.onReachedEnd then
+                if not finishedCallbacks then finishedCallbacks = {} end
+                table.insert(finishedCallbacks, { fn = state.onReachedEnd, model = enemyModel })
+            end
+            continue
+        end
+
+        local root = state.root
+        local currentPos = state.pos
+        local targetPos = wp.Position
+        local dx = targetPos.X - currentPos.X
+        local dz = targetPos.Z - currentPos.Z
+        local dist = math.sqrt(dx * dx + dz * dz)
+
+        while dist <= 0.4 do
+            state.wpIndex += 1
+            state.nextRayAt = 0 -- Re-sample ground immediately on corner turn
+            wp = waypoints[state.wpIndex]
+            if not wp then break end
+            targetPos = wp.Position
+            dx = targetPos.X - currentPos.X
+            dz = targetPos.Z - currentPos.Z
+            dist = math.sqrt(dx * dx + dz * dz)
+        end
+
+        if not wp then
+            state.active = false
+            _activeEnemies[enemyModel] = nil
+            local last = #_activeList
+            _activeList[idx] = _activeList[last]
+            _activeList[last] = nil
+            resetStateVisuals(state)
+            if state.onReachedEnd then
+                if not finishedCallbacks then finishedCallbacks = {} end
+                table.insert(finishedCallbacks, { fn = state.onReachedEnd, model = enemyModel })
+            end
+            continue
+        end
+
+        local slow = enemyModel:GetAttribute("SlowUntil")
+        local factor = if slow and slow > nowClock then (enemyModel:GetAttribute("SlowFactor") or 1) else 1
+        local stepDist = math.min(dist, state.moveSpeed * factor * dt)
+        local invDist = if dist > 1e-4 then (1 / dist) else 0
+        local dirX = dx * invDist
+        local dirZ = dz * invDist
+        local nextX = currentPos.X + dirX * stepDist
+        local nextZ = currentPos.Z + dirZ * stepDist
+
+        -- Throttled ground raycast (~7 Hz staggered per enemy instead of 33 Hz) with smooth vertical lerp
+        if nowClock >= state.nextRayAt then
+            state.nextRayAt = nowClock + 0.14
+            local groundRay = workspace:Raycast(Vector3.new(nextX, currentPos.Y + 5, nextZ), GROUND_RAY_VEC, rayParams)
+            if groundRay then
+                state.targetY = groundRay.Position.Y + state.footOffset
+            end
+        end
+        local nextY = currentPos.Y + (state.targetY - currentPos.Y) * math.min(1, dt * 18)
+        local finalPos = Vector3.new(nextX, nextY, nextZ)
+        state.pos = finalPos
+        state.distanceTravelled += stepDist
+        state.walkTime += dt
+
+        moveCount += 1
+        _bulkParts[moveCount] = root
+        _bulkCFrames[moveCount] = CFrame.lookAt(finalPos, Vector3.new(nextX + dirX, nextY, nextZ + dirZ))
+
+        -- Procedural R15 walk cycle (only if rig actually has R15 procedural joints, throttled to ~22 Hz)
+        if state.hasProceduralJoints and nowClock >= state.nextPoseAt then
+            state.nextPoseAt = nowClock + 0.045
+            local phase = state.walkTime * state.strideFreq
+            local s = math.sin(phase)
+            local legAngle = s * RAD_30
+            local baseC0 = state.baseC0
+
+            local rHip, lHip = state.rHip, state.lHip
+            if rHip and rHip.Parent then rHip.C0 = baseC0[rHip] * CFrame.Angles(legAngle, 0, 0) end
+            if lHip and lHip.Parent then lHip.C0 = baseC0[lHip] * CFrame.Angles(-legAngle, 0, 0) end
+
+            local rKnee, lKnee = state.rKnee, state.lKnee
+            if rKnee and rKnee.Parent then rKnee.C0 = baseC0[rKnee] * CFrame.Angles(-math.max(0, -s) * RAD_30, 0, 0) end
+            if lKnee and lKnee.Parent then lKnee.C0 = baseC0[lKnee] * CFrame.Angles(-math.max(0, s) * RAD_30, 0, 0) end
+
+            local armSway = s * RAD_7
+            local rShoulder, lShoulder = state.rShoulder, state.lShoulder
+            if rShoulder and rShoulder.Parent then rShoulder.C0 = baseC0[rShoulder] * CFrame.Angles(-RAD_82 + armSway, 0, -RAD_5) end
+            if lShoulder and lShoulder.Parent then lShoulder.C0 = baseC0[lShoulder] * CFrame.Angles(-RAD_82 - armSway, 0, RAD_5) end
+
+            local rootJoint = state.rootJoint
+            if rootJoint and rootJoint.Parent then
+                rootJoint.C0 = baseC0[rootJoint] * CFrame.new(0, math.abs(s) * 0.18, 0) * CFrame.Angles(0, 0, s * RAD_2_5)
+            end
+
+            local neck = state.neck
+            if neck and neck.Parent then
+                neck.C0 = baseC0[neck] * CFrame.Angles(RAD_6, s * RAD_4, 0)
+            end
+        end
+    end
+
+    if moveCount > 0 then
+        for i = #_bulkParts, moveCount + 1, -1 do
+            _bulkParts[i] = nil
+            _bulkCFrames[i] = nil
+        end
+        workspace:BulkMoveTo(_bulkParts, _bulkCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+    end
+
+    if #_activeList == 0 and _heartbeatConn then
+        _heartbeatConn:Disconnect()
+        _heartbeatConn = nil
+        table.clear(_bulkParts)
+        table.clear(_bulkCFrames)
+    end
+
+    if finishedCallbacks then
+        for _, item in ipairs(finishedCallbacks) do
+            item.fn(item.model)
+        end
+    end
+end
+
+local function ensureScheduler()
+    if not _heartbeatConn then
+        _heartbeatConn = RunService.Heartbeat:Connect(stepAllEnemies)
+    end
+end
+
 function EnemyMover.StartMoving(enemyModel, speed, onReachedEnd)
     EnemyMover.StopMoving(enemyModel)
 
@@ -57,12 +260,11 @@ function EnemyMover.StartMoving(enemyModel, speed, onReachedEnd)
         return false
     end
 
-    -- Dam bao root Anchored de Server dieu khien vi tri chac chan, cac chi Unanchored
     root.Anchored = true
     for _, part in ipairs(enemyModel:GetDescendants()) do
         if part:IsA("BasePart") then
             part.CanCollide = false
-            part.CanTouch   = false
+            part.CanTouch = false
             if part ~= root then
                 part.Anchored = false
             end
@@ -71,7 +273,6 @@ function EnemyMover.StartMoving(enemyModel, speed, onReachedEnd)
         end
     end
 
-    -- Thu load animation walk tu Animation object neu co
     local animTrack = nil
     local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
     if animator then
@@ -85,7 +286,6 @@ function EnemyMover.StartMoving(enemyModel, speed, onReachedEnd)
         end
     end
 
-    -- Thu thap cac Motor6D joints va luu Base C0 de thuc hien animation buoc di
     local joints = {}
     local baseC0 = {}
     for _, m in ipairs(enemyModel:GetDescendants()) do
@@ -102,188 +302,70 @@ function EnemyMover.StartMoving(enemyModel, speed, onReachedEnd)
     local rShoulder = joints["RightShoulder"]
     local lShoulder = joints["LeftShoulder"]
     local rootJoint = joints["Root"]
-    local waist = joints["Waist"]
     local neck = joints["Neck"]
+    local hasProceduralJoints = (rHip or lHip or rKnee or lKnee or rShoulder or lShoulder or rootJoint or neck) ~= nil
 
-    -- Do cao tu Root toi day ban chan de chan tiep xuc sat dung mat dat
     local footOffset = 1.15
     local rFoot = enemyModel:FindFirstChild("RightFoot") or enemyModel:FindFirstChild("LeftFoot") or enemyModel:FindFirstChild("Right Leg")
-    if rFoot and root then
+    if rFoot and rFoot:IsA("BasePart") then
         footOffset = math.max(0.8, root.Position.Y - (rFoot.Position.Y - rFoot.Size.Y / 2))
     end
 
-    -- Raycast parameters de do do cao mat dat / bac da
-    local rayParams = RaycastParams.new()
-    rayParams.FilterType = Enum.RaycastFilterType.Exclude
-    rayParams.FilterDescendantsInstances = {
-        enemyModel,
-        workspace:FindFirstChild("Waypoints"),
-        workspace:FindFirstChild("Towers"),
-        workspace:FindFirstChild("Enemies"),
-        workspace:FindFirstChild("EnemySpawn"),
-        workspace:FindFirstChild("EnemyBase"),
-    }
-
-    -- Can chinh quai dung ngay tren mat dat ngay khi bat dau
-    local initRay = workspace:Raycast(Vector3.new(root.Position.X, root.Position.Y + 6, root.Position.Z), Vector3.new(0, -25, 0), rayParams)
+    local rayParams = getSharedRayParams()
+    local startPos = root.Position
+    local initRay = workspace:Raycast(Vector3.new(startPos.X, startPos.Y + 6, startPos.Z), Vector3.new(0, -25, 0), rayParams)
+    local initY = if initRay then (initRay.Position.Y + footOffset) else startPos.Y
     if initRay then
-        root.CFrame = CFrame.new(root.Position.X, initRay.Position.Y + footOffset, root.Position.Z) * (root.CFrame - root.Position)
+        startPos = Vector3.new(startPos.X, initY, startPos.Z)
+        root.CFrame = CFrame.new(startPos) * (root.CFrame - root.Position)
     end
 
-    local moveSpeed = speed
-    if not moveSpeed and humanoid then
-        moveSpeed = humanoid.WalkSpeed
-    end
-    moveSpeed = moveSpeed or 10
+    local moveSpeed = speed or (humanoid and humanoid.WalkSpeed) or 10
+    _staggerSeed = (_staggerSeed + 1) % 7
+    local nowClock = os.clock()
 
     local state = {
         active = true,
+        root = root,
+        pos = startPos,
+        targetY = initY,
+        footOffset = footOffset,
+        moveSpeed = moveSpeed,
+        strideFreq = (moveSpeed / 10) * 5.0,
+        walkTime = 0,
         wpIndex = 1,
         distanceTravelled = 0,
+        nextRayAt = nowClock + _staggerSeed * 0.02,
+        nextPoseAt = nowClock + (_staggerSeed % 3) * 0.015,
+        onReachedEnd = onReachedEnd,
         animTrack = animTrack,
         joints = joints,
         baseC0 = baseC0,
+        hasProceduralJoints = hasProceduralJoints,
+        rHip = rHip,
+        lHip = lHip,
+        rKnee = rKnee,
+        lKnee = lKnee,
+        rShoulder = rShoulder,
+        lShoulder = lShoulder,
+        rootJoint = rootJoint,
+        neck = neck,
     }
     _activeEnemies[enemyModel] = state
-
-    local thread = task.spawn(function()
-        local walkTime = 0
-        local lastTick = tick()
-
-        for i, waypoint in ipairs(waypoints) do
-            if not state.active or not enemyModel.Parent then break end
-
-            state.wpIndex = i
-            local targetPos = waypoint.Position
-
-            while state.active and enemyModel.Parent do
-                local now = tick()
-                local dt = now - lastTick
-                lastTick = now
-                if dt > 0.1 then dt = 0.033 end
-
-                local currentPos = root.Position
-                local diff = targetPos - currentPos
-                local flatDir = Vector3.new(diff.X, 0, diff.Z)
-                local dist = flatDir.Magnitude
-
-                if dist <= 0.4 then
-                    break -- Da den waypoint nay, chuyen sang waypoint ke tiep
-                end
-
-                local slow = enemyModel:GetAttribute("SlowUntil")
-                local factor = if slow and slow > os.clock() then (enemyModel:GetAttribute("SlowFactor") or 1) else 1
-                local stepDist = math.min(dist, moveSpeed * factor * dt)
-                local moveDir = flatDir.Unit
-                local nextX = currentPos.X + (moveDir.X * stepDist)
-                local nextZ = currentPos.Z + (moveDir.Z * stepDist)
-
-                -- Do do cao mat dat ngay tai toa do tiep theo
-                local groundRay = workspace:Raycast(Vector3.new(nextX, currentPos.Y + 5, nextZ), Vector3.new(0, -20, 0), rayParams)
-                local targetY = groundRay and (groundRay.Position.Y + footOffset) or currentPos.Y
-                local nextY = currentPos.Y + (targetY - currentPos.Y) * math.min(1, dt * 18)
-
-                local finalPos = Vector3.new(nextX, nextY, nextZ)
-
-                -- Quay mat theo huong di chuyen va ap dung vi tri tren mat dat
-                local newRot = CFrame.lookAt(finalPos, finalPos + moveDir)
-                root.CFrame = newRot
-
-                state.distanceTravelled = state.distanceTravelled + stepDist
-                walkTime = walkTime + dt
-
-                -- ANIMATION DI BO (ZOMBIE WALK CYCLE)
-                local strideFreq = (moveSpeed / 10) * 5.0
-                local phase = walkTime * strideFreq
-
-                -- Buoc chan so le
-                local legAngle = math.sin(phase) * math.rad(30)
-                if rHip and baseC0[rHip] then
-                    rHip.C0 = baseC0[rHip] * CFrame.Angles(legAngle, 0, 0)
-                end
-                if lHip and baseC0[lHip] then
-                    lHip.C0 = baseC0[lHip] * CFrame.Angles(-legAngle, 0, 0)
-                end
-
-                -- Dau goi gap nhe khi chan dua ra sau tao dang di tu nhien
-                local rKneeBend = math.max(0, -math.sin(phase)) * math.rad(30)
-                local lKneeBend = math.max(0, math.sin(phase)) * math.rad(30)
-                if rKnee and baseC0[rKnee] then
-                    rKnee.C0 = baseC0[rKnee] * CFrame.Angles(-rKneeBend, 0, 0)
-                end
-                if lKnee and baseC0[lKnee] then
-                    lKnee.C0 = baseC0[lKnee] * CFrame.Angles(-lKneeBend, 0, 0)
-                end
-
-                -- Tay Zombie gio thang ve phia truoc kem dao nhe
-                local armSway = math.sin(phase) * math.rad(7)
-                if rShoulder and baseC0[rShoulder] then
-                    rShoulder.C0 = baseC0[rShoulder] * CFrame.Angles(-math.rad(82) + armSway, 0, -math.rad(5))
-                end
-                if lShoulder and baseC0[lShoulder] then
-                    lShoulder.C0 = baseC0[lShoulder] * CFrame.Angles(-math.rad(82) - armSway, 0, math.rad(5))
-                end
-
-                -- Than nguoi nhap nho theo nhip buoc chan
-                local bob = math.abs(math.sin(phase)) * 0.18
-                local tilt = math.sin(phase) * math.rad(2.5)
-                if rootJoint and baseC0[rootJoint] then
-                    rootJoint.C0 = baseC0[rootJoint] * CFrame.new(0, bob, 0) * CFrame.Angles(0, 0, tilt)
-                end
-
-                -- Dau lac lu nhe
-                if neck and baseC0[neck] then
-                    neck.C0 = baseC0[neck] * CFrame.Angles(math.rad(6), math.sin(phase) * math.rad(4), 0)
-                end
-
-                task.wait(0.03)
-            end
-
-            if not state.active or not enemyModel.Parent then break end
-        end
-
-        if state.active and enemyModel.Parent then
-            state.active = false
-            _activeEnemies[enemyModel] = nil
-            if animTrack then pcall(function() animTrack:Stop() end) end
-            for m, c0 in pairs(baseC0) do
-                if m.Parent then m.C0 = c0 end
-            end
-            if onReachedEnd then
-                onReachedEnd(enemyModel)
-            end
-        end
-    end)
-
-    state.thread = thread
+    table.insert(_activeList, enemyModel)
+    ensureScheduler()
     return true
 end
 
-------------------------------------------------------------------------
--- StopMoving: Dung di chuyen (khi enemy chet hoac game over)
-------------------------------------------------------------------------
 function EnemyMover.StopMoving(enemyModel)
     local state = _activeEnemies[enemyModel]
     if state then
         state.active = false
         _activeEnemies[enemyModel] = nil
-        if state.thread then
-            task.cancel(state.thread)
-        end
-        if state.animTrack then
-            pcall(function() state.animTrack:Stop() end)
-        end
-        if state.baseC0 then
-            for m, c0 in pairs(state.baseC0) do
-                if m.Parent then m.C0 = c0 end
-            end
-        end
+        resetStateVisuals(state)
     end
 end
 
-------------------------------------------------------------------------
--- GetProgress: Lay vi tri hien tai tren duong di
-------------------------------------------------------------------------
 function EnemyMover.GetProgress(enemyModel)
     local state = _activeEnemies[enemyModel]
     if state then
@@ -298,6 +380,7 @@ end
 
 function EnemyMover.RefreshWaypoints()
     _waypoints = nil
+    _filterDirty = true
 end
 
 return EnemyMover

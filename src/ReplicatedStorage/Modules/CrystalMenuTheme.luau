@@ -1,15 +1,106 @@
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
 
 local Theme = {
-    ice = Color3.fromRGB(124, 191, 255),
-    blue = Color3.fromRGB(52, 120, 191),
-    gold = Color3.fromRGB(255, 200, 61),
-    green = Color3.fromRGB(101, 218, 53),
-    red = Color3.fromRGB(240, 68, 68),
+    ice = Color3.fromRGB(56, 189, 248),
+    blue = Color3.fromRGB(59, 130, 246),
+    gold = Color3.fromRGB(255, 209, 102),
+    green = Color3.fromRGB(74, 222, 128),
+    red = Color3.fromRGB(248, 113, 113),
     purple = Color3.fromRGB(168, 85, 247),
-    slate = Color3.fromRGB(95, 111, 139),
-    black = Color3.fromRGB(6, 8, 16),
+    slate = Color3.fromRGB(100, 116, 148),
+    navy = Color3.fromRGB(15, 23, 42),
+    panel = Color3.fromRGB(26, 39, 64),
+    black = Color3.fromRGB(10, 15, 28),
 }
+
+Theme.rarityRank = { Rare = 1, Epic = 2, Legendary = 3, Mythic = 4, Secret = 5 }
+
+local RAINBOW_SEQ = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 72, 108)),
+    ColorSequenceKeypoint.new(0.18, Color3.fromRGB(255, 168, 52)),
+    ColorSequenceKeypoint.new(0.36, Color3.fromRGB(255, 236, 82)),
+    ColorSequenceKeypoint.new(0.54, Color3.fromRGB(62, 242, 155)),
+    ColorSequenceKeypoint.new(0.72, Color3.fromRGB(56, 189, 248)),
+    ColorSequenceKeypoint.new(0.88, Color3.fromRGB(192, 92, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 72, 108)),
+})
+
+local SECRET_SEQ = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(18, 18, 26)),
+    ColorSequenceKeypoint.new(0.24, Color3.fromRGB(255, 209, 102)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.76, Color3.fromRGB(255, 209, 102)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(18, 18, 26)),
+})
+
+local SECRET_TEXT_SEQ = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 214, 112)),
+    ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.55, Color3.fromRGB(235, 188, 72)),
+    ColorSequenceKeypoint.new(0.78, Color3.fromRGB(145, 110, 44)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 214, 112)),
+})
+
+local animatedGrads = {}
+local animConn = nil
+local function ensureAnimLoop()
+    if animConn or not RunService:IsClient() then return end
+    animConn = RunService.RenderStepped:Connect(function(dt)
+        for i = #animatedGrads, 1, -1 do
+            local item = animatedGrads[i]
+            if not item.grad or not item.grad.Parent then
+                table.remove(animatedGrads, i)
+            else
+                item.grad.Rotation = (item.grad.Rotation + dt * item.speed) % 360
+            end
+        end
+        if #animatedGrads == 0 and animConn then
+            animConn:Disconnect()
+            animConn = nil
+        end
+    end)
+end
+
+function Theme.rarityColor(rarity)
+    if rarity == "Secret" then return Color3.fromRGB(255, 224, 130)
+    elseif rarity == "Mythic" then return Color3.fromRGB(255, 180, 255)
+    elseif rarity == "Legendary" then return Theme.gold
+    elseif rarity == "Epic" then return Theme.purple
+    else return Theme.ice end
+end
+
+function Theme.applyRarityGradient(target, rarity)
+    if not target then return nil end
+    local existing = target:FindFirstChild("RarityAnimGradient")
+    if rarity ~= "Mythic" and rarity ~= "Secret" then
+        if existing then existing:Destroy() end
+        return nil
+    end
+    local grad = existing or Instance.new("UIGradient")
+    grad.Name = "RarityAnimGradient"
+    local isText = target:IsA("TextLabel") or target:IsA("TextButton")
+    grad.Color = if rarity == "Mythic" then RAINBOW_SEQ elseif isText then SECRET_TEXT_SEQ else SECRET_SEQ
+    grad.Parent = target
+    if target:IsA("UIStroke") then
+        target.Color = Color3.new(1, 1, 1)
+    elseif target:IsA("TextLabel") or target:IsA("TextButton") then
+        target.TextColor3 = Color3.new(1, 1, 1)
+    end
+    local found = false
+    for _, item in ipairs(animatedGrads) do
+        if item.grad == grad then
+            item.speed = if rarity == "Mythic" then 78 else 52
+            found = true
+            break
+        end
+    end
+    if not found then
+        table.insert(animatedGrads, { grad = grad, speed = if rarity == "Mythic" then 78 else 52 })
+        ensureAnimLoop()
+    end
+    return grad
+end
 
 local function edge(parent, name, color, thickness, transparency)
     local stroke = parent:FindFirstChild(name) or Instance.new("UIStroke")
@@ -22,24 +113,24 @@ end
 
 function Theme.surface(gui, tint, bright)
     local corner = gui:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 5)
+    corner.CornerRadius = UDim.new(0, 10)
     corner.Parent = gui
     gui.BorderSizePixel = 0
     gui.BackgroundColor3 = Color3.new(1, 1, 1)
+    gui.BackgroundTransparency = if bright then 0.04 else 0.09
     local gradient = gui:FindFirstChild("CrystalGradient") or Instance.new("UIGradient")
     gradient.Name = "CrystalGradient"
     gradient.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, tint:Lerp(Theme.black, if bright then 0.08 else 0.55)),
-        ColorSequenceKeypoint.new(0.16, tint:Lerp(Theme.black, if bright then 0.18 else 0.70)),
-        ColorSequenceKeypoint.new(0.86, tint:Lerp(Theme.black, if bright then 0.56 else 0.90)),
-        ColorSequenceKeypoint.new(1, Theme.black),
+        ColorSequenceKeypoint.new(0, tint:Lerp(Theme.panel, if bright then 0.14 else 0.62)),
+        ColorSequenceKeypoint.new(0.28, tint:Lerp(Theme.navy, if bright then 0.28 else 0.78)),
+        ColorSequenceKeypoint.new(1, tint:Lerp(Theme.black, if bright then 0.48 else 0.88)),
     })
     gradient.Rotation = 90
     gradient.Parent = gui
     for _, child in ipairs(gui:GetChildren()) do
         if child:IsA("UIStroke") and child.Name ~= "CrystalRim" then child.Enabled = false end
     end
-    local rim = edge(gui, "CrystalRim", tint:Lerp(Color3.new(1, 1, 1), 0.23), 1, if bright then 0.12 else 0.44)
+    local rim = edge(gui, "CrystalRim", tint:Lerp(Color3.new(1, 1, 1), 0.28), if bright then 1.8 else 1.4, if bright then 0.10 else 0.34)
     return rim
 end
 
@@ -156,10 +247,10 @@ function Theme.button(gui, tint, enabled)
         activeTween:Play()
         rim.Transparency = glow
     end
-    gui.MouseEnter:Connect(function() animate(1.02, 0) end)
-    gui.MouseLeave:Connect(function() animate(1, 0.08) end)
-    gui.MouseButton1Down:Connect(function() animate(0.97, 0) end)
-    gui.MouseButton1Up:Connect(function() animate(1, 0.08) end)
+    gui.MouseEnter:Connect(function() animate(1.04, 0) end)
+    gui.MouseLeave:Connect(function() animate(1, 0.10) end)
+    gui.MouseButton1Down:Connect(function() animate(0.95, 0) end)
+    gui.MouseButton1Up:Connect(function() animate(1.04, 0.06) end)
 end
 
 function Theme.heroPortrait(parent, template)

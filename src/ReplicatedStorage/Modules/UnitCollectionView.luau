@@ -78,8 +78,26 @@ local function button(parent, name, value, bounds, size, tint)
     return item
 end
 
+local elementStyles = {
+    Ice = {Theme.ice, "❄"}, Fire = {fire, "🔥"}, Wind = {Color3.fromRGB(67, 229, 183), "≋"},
+    Space = {Theme.purple, "◎"}, Time = {Theme.red, "◷"}, Spin = {Color3.fromRGB(255, 151, 212), "★"},
+    Energy = {Color3.fromRGB(134, 239, 172), "⚡"}, Lightning = {Theme.ice, "⚡"},
+    Power = {Theme.gold, "★"}, Farm = {Theme.green, "¥"},
+}
+
+local rarityStyles = {
+    Rare      = Color3.fromRGB(56, 189, 248),
+    Epic      = Color3.fromRGB(168, 85, 247),
+    Legendary = Color3.fromRGB(255, 209, 102),
+    Mythic    = Color3.fromRGB(255, 165, 255),
+    Secret    = Color3.fromRGB(255, 224, 130),
+}
+
 local function colorFor(unit)
-    return if unit.element == "Ice" then Theme.ice else fire
+    local rCol = unit and rarityStyles[unit.rarity]
+    if rCol then return rCol end
+    local style = unit and elementStyles[unit.element]
+    return style and style[1] or Theme.ice
 end
 
 function Collection.mount(gui, player, partyAction)
@@ -91,8 +109,10 @@ function Collection.mount(gui, player, partyAction)
     local window = make("Frame", overlay, "CollectionWindow", box(0.5, 0.5, 0.93, 0.89))
     window.AnchorPoint = Vector2.new(0.5, 0.5)
     Theme.surface(window, warm, false)
-    gradient(window, "CrystalGradient", Color3.fromRGB(19, 20, 29), obsidian, Color3.fromRGB(12, 13, 19), 120)
-    outline(window, "CrystalRim", warm, 1.2, 0.16)
+    local winCorner = window:FindFirstChildOfClass("UICorner")
+    if winCorner then winCorner.CornerRadius = UDim.new(0, 16) end
+    gradient(window, "CrystalGradient", Color3.fromRGB(20, 28, 48), Color3.fromRGB(12, 17, 30), Color3.fromRGB(8, 11, 22), 120)
+    outline(window, "CrystalRim", Color3.fromRGB(255, 198, 72), 2.4, 0.08)
     for _, position in ipairs({Vector2.new(0.013, 0.015), Vector2.new(0.987, 0.015),
         Vector2.new(0.013, 0.985), Vector2.new(0.987, 0.985)}) do
         local corner = Theme.crystal(window, UDim2.fromScale(position.X, position.Y), 9, warm)
@@ -122,23 +142,25 @@ function Collection.mount(gui, player, partyAction)
             dot.BackgroundColor3, dot.BackgroundTransparency = obsidian, 0.52 + row * 0.09
         end
     end
-    local sigil = text(banner, "Sigil", "✦", box(0.72, 0.08, 0.12, 0.81), 20, obsidian)
+    local sigil = text(banner, "Sigil", "★", box(0.72, 0.08, 0.12, 0.81), 22, obsidian)
     sigil.TextStrokeTransparency = 1
     local title = text(banner, "Title", "COLLECTION", box(0.05, 0, 0.66, 1), 33)
     title.TextXAlignment = Enum.TextXAlignment.Left
-    captionStroke(title, 2.3)
+    captionStroke(title, 2.5)
     local search = make("TextBox", window, "Search", box(0.40, 0.032, 0.23, 0.095))
     search.Text, search.PlaceholderText = "", "Search units…"
+    search.PlaceholderColor3 = Color3.fromRGB(165, 185, 215)
     search.ClearTextOnFocus = false
     search.TextSize, search.Font = 16, Enum.Font.GothamMedium
     search.TextColor3 = Color3.new(1, 1, 1)
-    Theme.surface(search, warm, false)
-    gradient(search, "CrystalGradient", Color3.fromRGB(28, 27, 31), obsidian, obsidian)
-    outline(search, "CrystalRim", warm, 1, 0.58)
-    local filter = button(window, "Filter", "All units  ▾", box(0.64, 0.032, 0.15, 0.095), 14, Theme.slate)
-    local sort = button(window, "Sort", "Name  ↕", box(0.80, 0.032, 0.11, 0.095), 14, Theme.slate)
-    local close = button(window, "Close", "×", box(0.93, 0.025, 0.055, 0.11), 28, warm)
-    Theme.crystal(close, UDim2.fromScale(0.5, 0.11), 9, Theme.gold)
+    Theme.surface(search, Theme.ice, false)
+    gradient(search, "CrystalGradient", Color3.fromRGB(22, 32, 54), Color3.fromRGB(12, 18, 34), Color3.fromRGB(10, 15, 28))
+    outline(search, "CrystalRim", Theme.ice, 1.6, 0.30)
+    local filter = button(window, "Filter", "All units  ▾", box(0.64, 0.032, 0.15, 0.095), 14, Theme.blue)
+    local sort = button(window, "Sort", "Rarity  ↕", box(0.80, 0.032, 0.11, 0.095), 14, Theme.purple)
+    local close = button(window, "Close", "X", box(0.93, 0.025, 0.055, 0.11), 26, fire)
+    local closeCorner = close:FindFirstChildOfClass("UICorner")
+    if closeCorner then closeCorner.CornerRadius = UDim.new(1, 0) end
     local grid = make("ScrollingFrame", window, "OwnedUnits", box(0.02, 0.16, 0.56, 0.69))
     Theme.surface(grid, Theme.slate, false)
     gradient(grid, "CrystalGradient", Color3.fromRGB(21, 23, 31), obsidian, obsidian, 125)
@@ -169,6 +191,7 @@ function Collection.mount(gui, player, partyAction)
     captionStroke(nameLabel, 1.9)
     local meta = text(details, "UnitMetadata", "", box(0.045, 0.131, 0.91, 0.058), 13, Theme.ice)
     meta.TextXAlignment = Enum.TextXAlignment.Left
+    captionStroke(meta, 1.2)
     local preview = make("Frame", details, "PortraitStage", box(0.025, 0.20, 0.95, 0.62))
     Theme.surface(preview, Theme.blue, false)
     preview.Active = true
@@ -178,8 +201,12 @@ function Collection.mount(gui, player, partyAction)
     }
     local tags = {}
     for index, value in ipairs({"GROUND", "", "AoE SKILL"}) do
-        local label = text(preview, "Tag" .. index, value, box(0.025 + (index - 1) * 0.24, 0.025, 0.22, 0.09), 12)
+        local label = text(preview, "Tag" .. index, value, box(0.025 + (index - 1) * 0.27, 0.025, 0.25, 0.095), 12)
+        label.BackgroundColor3 = Color3.fromRGB(14, 22, 40)
+        label.BackgroundTransparency = 0.18
         label.ZIndex = preview.ZIndex + 4
+        local tc = Instance.new("UICorner", label); tc.CornerRadius = UDim.new(0, 6)
+        outline(label, "TagRim", Theme.ice, 1.2, 0.35)
         captionStroke(label, 1.5)
         tags[index] = label
     end
@@ -220,11 +247,12 @@ function Collection.mount(gui, player, partyAction)
     local selected, currentPortrait
     local cards = {}
     local lobby, filterIndex, sortIndex = true, 1, 1
-    local filters = {"All units", "Equipped", "Not equipped", "Ice", "Fire"}
-    local sorts = {"Name", "Price", "Level"}
+    local filters = {"All units", "Equipped", "Not equipped", "Secret", "Mythic", "Legendary", "Epic", "Rare", "Ice", "Fire", "Wind", "Space", "Time", "Power", "Energy", "Lightning", "Farm"}
+    local sorts = {"Rarity", "Name", "Price", "Level"}
     local worn = player:GetAttribute("DeckLoadout")
     local owned = {}
     local nextRequest = 0
+    local loadoutStatus, pendingAction = "", nil
     local savedOrder
     local opened = false
     local fadeTween, sizeTween
@@ -246,20 +274,27 @@ function Collection.mount(gui, player, partyAction)
         equip.Text = if equipped then "UNEQUIP" else "EQUIP"
         enamel(equip, if equipped then fire else Theme.green)
         nameLabel.Text = unit.name
-        meta.Text = string.format("LV. %d   /   %s", owned[selected], if equipped then "EQUIPPED" else "NOT EQUIPPED")
+        meta.Text = string.format("%s   ·   LV. %d   ·   %s", string.upper(unit.rarity or "RARE"), owned[selected], if equipped then "EQUIPPED" else "NOT EQUIPPED")
+        meta.TextColor3 = if unit.rarity == "Mythic" or unit.rarity == "Secret" then Color3.new(1, 1, 1) else colorFor(unit)
+        Theme.applyRarityGradient(meta, unit.rarity)
         tags[2].Text = string.upper(unit.element)
         tags[2].TextColor3 = colorFor(unit)
         for _, tag in ipairs(tags) do tag.Visible = true end
         local cap = Placement.heroLimit(selected)
         statRow.Visible = true
-        metrics[1].Text, metrics[2].Text, metrics[3].Text = tostring(unit.damage), string.format("%.1fs", unit.attackRate), tostring(unit.range)
+        local farm = unit.role == "Farm"
+        statRow.Visible = not farm
+        if not farm then
+            metrics[1].Text, metrics[2].Text, metrics[3].Text = tostring(unit.damage), string.format("%.1fs", unit.attackRate), tostring(unit.range)
+        end
         cost.Text = string.format("PLACEMENT    %d ¥", unit.price)
         limit.Text = "LIMIT    " .. tostring(cap)
-        skill.Text = "✦   " .. unit.skillName
+        skill.Text = if farm then ("EPIC • FARM   ¥" .. unit.farmIncome[1] .. " / WAVE") else "✦   " .. unit.skillName
         if currentPortrait and currentPortrait:GetAttribute("UnitId") == selected then return end
         if currentPortrait then currentPortrait:Destroy() end
         Theme.surface(preview, colorFor(unit), false)
         gradient(preview, "CrystalGradient", colorFor(unit):Lerp(obsidian, 0.62), obsidian, colorFor(unit):Lerp(obsidian, 0.87), 120)
+        Theme.applyRarityGradient(preview:FindFirstChild("CrystalRim"), unit.rarity)
         for _, facet in ipairs(facets) do
             facet.Visible = true
             Theme.surface(facet, colorFor(unit), true)
@@ -305,12 +340,18 @@ function Collection.mount(gui, player, partyAction)
         local ids = {}
         for id in pairs(owned) do if Loadout.units[id] then table.insert(ids, id) end end
         table.sort(ids, function(a, b)
-            if sortIndex == 2 and Loadout.units[a].price ~= Loadout.units[b].price then
-                return Loadout.units[a].price < Loadout.units[b].price
-            elseif sortIndex == 3 and owned[a] ~= owned[b] then
+            local ua, ub = Loadout.units[a], Loadout.units[b]
+            if sortIndex == 1 then
+                local ra = Theme.rarityRank[ua.rarity] or 0
+                local rb = Theme.rarityRank[ub.rarity] or 0
+                if ra ~= rb then return ra > rb end
+                return ua.name < ub.name
+            elseif sortIndex == 3 and ua.price ~= ub.price then
+                return ua.price < ub.price
+            elseif sortIndex == 4 and owned[a] ~= owned[b] then
                 return owned[a] > owned[b]
             end
-            return Loadout.units[a].name < Loadout.units[b].name
+            return ua.name < ub.name
         end)
         for order, id in ipairs(ids) do
             local unit = Loadout.units[id]
@@ -337,7 +378,8 @@ function Collection.mount(gui, player, partyAction)
                 local lv = text(card, "Level", "", box(0.06, 0.035, 0.57, 0.16), 14)
                 lv.TextXAlignment = Enum.TextXAlignment.Left
                 local mark = text(card, "Equipped", "✓", box(0.064, 0.18, 0.26, 0.23), 24, Theme.green)
-                local icon = text(card, "Element", if unit.element == "Ice" then "❄" else "♨", box(0.71, 0.035, 0.23, 0.22), 22, tint)
+                local style = elementStyles[unit.element]
+                local icon = text(card, "Element", style and style[2] or "✦", box(0.71, 0.035, 0.23, 0.22), 22, tint)
                 local price = text(card, "Price", tostring(unit.price) .. " ¥", box(0.30, 0.67, 0.63, 0.13), 15, Theme.gold)
                 price.TextXAlignment = Enum.TextXAlignment.Right
                 local label = text(card, "UnitName", unit.name, box(0.06, 0.81, 0.89, 0.15), 16)
@@ -353,9 +395,10 @@ function Collection.mount(gui, player, partyAction)
                 item = {button = card, level = lv, mark = mark}
                 cards[id] = item
             end
-            local shows = string.find(string.lower(id .. " " .. unit.name), query, 1, true) ~= nil
+            local f = filters[filterIndex]
+            local shows = string.find(string.lower(id .. " " .. unit.name .. " " .. (unit.rarity or "")), query, 1, true) ~= nil
                 and (filterIndex == 1 or (filterIndex == 2 and equipped) or (filterIndex == 3 and not equipped)
-                    or filters[filterIndex] == unit.element)
+                    or f == unit.rarity or f == unit.element)
             item.button.Visible = shows
             item.button.LayoutOrder = order
             item.level.Text = "Lv. " .. tostring(owned[id])
@@ -372,13 +415,21 @@ function Collection.mount(gui, player, partyAction)
         end
         if not selected or not cards[selected] or not cards[selected].button.Visible then selected = firstVisible end
         for id, item in pairs(cards) do
-            item.button.CrystalRim.Color = if id == selected then white else colorFor(Loadout.units[id])
-            item.button.CrystalRim.Thickness = if id == selected then 2.4 else 1.3
-            outline(item.button, "BevelShadow", colorFor(Loadout.units[id]), 4, if id == selected then 0.42 else 0.81)
+            local u = Loadout.units[id]
+            local rCol = colorFor(u)
+            item.button.CrystalRim.Color = if id == selected then white else rCol
+            item.button.CrystalRim.Thickness = if id == selected then 3.4 else 2.6
+            item.button.CrystalRim.Transparency = if id == selected then 0 else 0.06
+            if id == selected then
+                Theme.applyRarityGradient(item.button.CrystalRim, if u.rarity == "Mythic" or u.rarity == "Secret" then u.rarity else nil)
+            else
+                Theme.applyRarityGradient(item.button.CrystalRim, u.rarity)
+            end
+            outline(item.button, "BevelShadow", rCol, 5, if id == selected then 0.30 else 0.65)
         end
         empty.Visible = visible == 0
-        loadoutLabel.Text = string.format("LOADOUT  %d / %d   •   %d SLOTS LOCKED",
-            equippedCount, Loadout.unlockedSlots, Loadout.slotCount - Loadout.unlockedSlots)
+        local countText = string.format("LOADOUT %d/%d", equippedCount, Loadout.unlockedSlots)
+        loadoutLabel.Text = if loadoutStatus ~= "" then countText .. "\n" .. loadoutStatus else countText
         clear.Visible = equippedCount > 0
         renderDetails()
     end
@@ -417,10 +468,34 @@ function Collection.mount(gui, player, partyAction)
 
     local function request(action, id)
         local now = os.clock()
-        if not lobby or not opened or now < nextRequest then return end
+        if not lobby or not opened or pendingAction or now < nextRequest then return end
         nextRequest = now + 0.26
+        local pending = {action = action}
+        pendingAction = pending
+        loadoutStatus = "Updating…"
+        refresh()
         partyAction:FireServer(action, id)
+        task.delay(1.5, function()
+            if pendingAction ~= pending then return end
+            pendingAction = nil
+            loadoutStatus = "No response. Try again."
+            refresh()
+        end)
     end
+    local rejection = {
+        LobbyOnly = "Change your loadout in the Lobby.",
+        NotOwned = "You do not own this unit.",
+        NotEquipped = "This unit is not equipped.",
+        AlreadyEquipped = "This unit is already equipped.",
+        LoadoutFull = "Loadout is full. Unequip a unit first.",
+        InvalidRequest = "Invalid loadout request.",
+    }
+    partyAction.OnClientEvent:Connect(function(kind, action, result)
+        if kind ~= "LoadoutResult" or not pendingAction or pendingAction.action ~= action then return end
+        pendingAction = nil
+        loadoutStatus = if result == "OK" then "" else (rejection[result] or "Loadout change rejected.")
+        refresh()
+    end)
     equip.Activated:Connect(function()
         if selected then request(if Loadout.contains(worn, selected) then "Unequip" else "Equip", selected) end
     end)
@@ -471,7 +546,10 @@ function Collection.mount(gui, player, partyAction)
         local offset = CFrame.Angles(0, -delta * 0.012, 0):VectorToWorldSpace(camera.CFrame.Position - center)
         camera.CFrame = CFrame.lookAt(center + offset, center)
     end)
-    return {setLobby = function(value) lobby = value; if not lobby then toggle(false) end end}
+    return {
+        open = function() if lobby then toggle(true) end end,
+        setLobby = function(value) lobby = value; if not lobby then toggle(false) end end,
+    }
 end
 
 return Collection

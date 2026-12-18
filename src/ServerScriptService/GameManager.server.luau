@@ -5,6 +5,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local DifficultyController = require(script.Parent:WaitForChild("DifficultyController"))
 local StageResolver = require(script.Parent:WaitForChild("StageResolver"))
 
@@ -31,7 +33,7 @@ end
 
 local EnemiesFolder = getOrCreate(workspace, "Folder", "Enemies")
 local TowersFolder  = getOrCreate(workspace, "Folder", "Towers")
-getOrCreate(workspace, "Folder", "VFX")
+local VFXFolder     = getOrCreate(workspace, "Folder", "VFX")
 
 local EnemiesStorage = ReplicatedStorage:WaitForChild("Enemies")
 local ZombieTemplate = EnemiesStorage:WaitForChild("Zombie")
@@ -57,6 +59,8 @@ local startRequester: Player? = nil
 local replayRequester: Player? = nil
 local skipVotes: {[Player]: boolean} = {}
 local participants: {[Player]: boolean} = {}
+local ProgressionEvents = require(script.Parent:WaitForChild("ProgressionEvents"))
+local progressionKills = 0
 local waveStats: {spawned: number, killed: number, escaped: number, removed: number}? = nil
 local currentMatchId: string? = nil
 local matchContext: {[string]: any} = {}
@@ -128,6 +132,7 @@ end
 local function setPlayerYen(player: Player, amount: number, reward: number?)
     local yen = getPlayerYen(player)
     yen.Value = amount
+    if reward then ProgressionEvents.reward(player, reward) end
     RE_Cash:FireClient(player, amount, reward, player:GetAttribute("DeckMatchId"))
 end
 
@@ -136,6 +141,48 @@ local function addYenAll(amount: number)
         if player.Parent == Players then
             setPlayerYen(player, getPlayerYen(player).Value + amount, amount)
         end
+    end
+end
+
+local function payFarm(matchId: string, wave: number)
+    local towers = workspace:FindFirstChild("Towers")
+    if not towers then return end
+    local owners: {[number]: Player} = {}
+    for player in pairs(participants) do
+        if player.Parent == Players and player:GetAttribute("DeckMatchId") == matchId then
+            owners[player.UserId] = player
+        end
+    end
+    local totals: {[Player]: number} = {}
+    for _, tower in ipairs(towers:GetChildren()) do
+        if not tower:IsA("Model") or tower:GetAttribute("DeckMatchId") ~= matchId then continue end
+        local owner = owners[tower:GetAttribute("Owner")]
+        local config = UnitLoadout.units[tower:GetAttribute("UnitType")]
+        local income = config and config.role == "Farm" and config.farmIncome[(tower:GetAttribute("Level") or 0) + 1]
+        if not owner or not income then continue end
+        totals[owner] = (totals[owner] or 0) + income
+        local label = Instance.new("BillboardGui")
+        label.Name = "FarmIncome"
+        label.Size = UDim2.fromOffset(120, 32)
+        label.StudsOffset = Vector3.new(0, 2.8, 0)
+        label.Adornee = tower.PrimaryPart
+        local text = Instance.new("TextLabel")
+        text.Size = UDim2.fromScale(1, 1)
+        text.BackgroundTransparency = 1
+        text.Font = Enum.Font.GothamBold
+        text.TextSize = 22
+        text.TextColor3 = Color3.fromRGB(255, 217, 85)
+        text.TextStrokeTransparency = 0.3
+        text.Text = string.format("+%d ¥", income)
+        text.Parent = label
+        label.Parent = tower
+        TweenService:Create(label, TweenInfo.new(1.1), {StudsOffset = Vector3.new(0, 5, 0)}):Play()
+        TweenService:Create(text, TweenInfo.new(1.1), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+        Debris:AddItem(label, 1.2)
+    end
+    for player, income in pairs(totals) do
+        setPlayerYen(player, getPlayerYen(player).Value + income, income)
+        print(string.format("[Farm] Match=%s Wave=%d Owner=%d Yen=%d", matchId, wave, player.UserId, income))
     end
 end
 
@@ -210,6 +257,14 @@ local function handleEnemyFinish(model: Model, reason: string)
         print(string.format("[GameManager] Enemy reached base! BaseHealth: %d -> %d", currentHP, newHP))
     elseif reason == "Died" then
         if stats then stats.killed += 1 end
+        progressionKills += 1
+        for player in pairs(participants) do
+            ProgressionEvents.record(player, "enemyKilled")
+            local enemyStats = WaveData.EnemyStats[model.Name]
+            if enemyStats and enemyStats.isBoss then
+                ProgressionEvents.record(player, "bossKilled")
+            end
+        end
         if (workspace:GetAttribute("BaseHealth") or 0) > 0 then addYenAll(info.reward) end
     elseif stats then
         stats.removed += 1
@@ -257,7 +312,7 @@ local function spawnSingleEnemy(enemyType: string, waveData: any, multiplier: nu
     local hpMult = waveData and waveData.hpMultiplier or 1.0
     local spdMult = waveData and waveData.speedMultiplier or 1.0
     local finalMaxHealth = math.max(1, math.round(stat.health * hpMult * multiplier))
-    local finalSpeed = stat.speed * spdMult
+    local finalSpeed = stat.speed * spdMult * 0.5
 
     humanoid.MaxHealth = finalMaxHealth
     humanoid.Health = finalMaxHealth
@@ -341,6 +396,7 @@ end
 ------------------------------------------------------------------------
 local function participantLeft(player: Player)
     if not participants[player] then return end
+    ProgressionEvents.finishMatch(player, player:GetAttribute("DeckMatchId"))
     participants[player] = nil
     player:SetAttribute("DeckMatchId", nil)
     local remaining = 0
@@ -430,13 +486,16 @@ local function runGameSession()
     currentMatchId = matchId
     local roster = {}
     local startingPlayers = getPlayersInBattle(stage)
+    progressionKills = 0
     for index, player in ipairs(startingPlayers) do
         participantNumbers[player] = index
         participants[player] = true
         player:SetAttribute("DeckMatchLoadout", player:GetAttribute("DeckLoadout"))
         player:SetAttribute("DeckResultMatchId", nil)
         player:SetAttribute("DeckMatchId", matchId)
+        ProgressionEvents.beginMatch(player, matchId)
         setPlayerYen(player, STARTING_YEN)
+        ProgressionEvents.record(player, "matchStarted")
         table.insert(roster, {participantId = index})
     end
     local totalWaves = stage.totalWaves
@@ -462,10 +521,13 @@ local function runGameSession()
         RE_MatchStarted:FireClient(player)
     end
     local matchStartedAt = os.clock()
+    local progressionStartedAt = os.time()
+    local progressionMultipliers = {}
     logEvent({event = "match_start", roster = roster})
 
     local outcome = "Abandoned"
     local currentWave = 1
+    local lastFarmWave = 0
 
     local function stopReason(): string?
         if (workspace:GetAttribute("BaseHealth") or 0) <= 0 then return "Defeat" end
@@ -499,7 +561,6 @@ local function runGameSession()
         workspace:SetAttribute("IntermissionTime", 0)
         local reason = stopReason()
         if reason then outcome = reason; break end
-
         workspace:SetAttribute("GamePhase", "WaveActive")
         local stats = {spawned = 0, killed = 0, escaped = 0, removed = 0}
         waveStats = stats
@@ -555,7 +616,13 @@ local function runGameSession()
 
         local reward = waveData.reward or 100
         addYenAll(reward)
+        if currentWave > lastFarmWave then
+            lastFarmWave = currentWave
+            payFarm(matchId, currentWave)
+        end
         workspace:SetAttribute("WaveReward", reward)
+        if currentWave <= 100 then progressionMultipliers[currentWave] = multiplier end
+        for player in pairs(participants) do ProgressionEvents.record(player, "waveCompleted") end
         workspace:SetAttribute("GamePhase", "WaveClear")
         if currentWave == totalWaves and not endless then outcome = "Victory"; break end
         task.wait(2.5)
@@ -565,6 +632,19 @@ local function runGameSession()
     local remainingParticipants = countParticipants()
     logEvent({event = "match_end", outcome = outcome, duration = os.clock() - matchStartedAt,
         participantCount = remainingParticipants})
+    if outcome == "Victory" or outcome == "Defeat" then
+        for player in pairs(participants) do
+            local measured = ProgressionEvents.finishMatch(player, matchId)
+            ProgressionEvents.record(player, "matchFinalized", {
+                matchId = matchId, startedAt = progressionStartedAt, endedAt = os.time(),
+                world = stage.worldId, act = stage.actId, difficulty = stage.difficulty,
+                mode = mode, outcome = outcome, wave = currentWave, kills = progressionKills,
+                multipliers = progressionMultipliers, source = "QA",
+                damage = measured and measured.damage, bosses = measured and measured.bosses,
+                rewards = measured and {Yen = measured.yen},
+            })
+        end
+    end
     workspace:SetAttribute("DeckResultMatchId", matchId)
     for player in pairs(participants) do player:SetAttribute("DeckResultMatchId", matchId) end
     workspace:SetAttribute("GamePhase", outcome)
@@ -573,11 +653,21 @@ local function runGameSession()
     workspace:SetAttribute("DifficultyMultiplier", nil)
     BattleActiveValue.Value = false
     _G.BattleActive = false
-    for player in pairs(participants) do player:SetAttribute("DeckMatchId", nil) end
+    for player in pairs(participants) do
+        ProgressionEvents.finishMatch(player, matchId)
+        player:SetAttribute("DeckMatchId", nil)
+    end
     table.clear(participants)
     table.clear(participantNumbers)
     clearAllEnemies()
     TowersFolder:ClearAllChildren()
+    for _, container in ipairs(workspace:GetChildren()) do
+        if container.Name == "VFX" then
+            for _, fx in ipairs(container:GetChildren()) do
+                if fx:GetAttribute("DeckRuntimeVFX") == true then fx:Destroy() end
+            end
+        end
+    end
     currentMatchId = nil
     table.clear(matchContext)
     if outcome == "Victory" or outcome == "Defeat" then task.wait(5) end

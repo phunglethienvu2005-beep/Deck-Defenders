@@ -1,5 +1,26 @@
 # Kế hoạch xác minh runtime và ghi bằng chứng
 
+## Loadout 6 slot mở sẵn
+
+- Studio Play Solo xác nhận Units mở ở `LOADOUT 2/6`, trang bị thành `6/6`, Unequip All về `0/6`, rồi trang bị lại đủ sáu. Hotbar hiện đúng model, level, giá, EMPTY và dấu tích Collection. PartyUpdate mang đủ sáu slot. Không trừ Yen khi Equip/Unequip. Server từ chối trùng và Unit chưa sở hữu.
+- Act 1 Normal Fixed giữ snapshot đủ sáu Unit và từ chối thay Loadout trong Battle. Phím số 1–6 tạo đúng Hero Ghost Preview. Đặt được bốn Ice Hero, yêu cầu thứ năm trả `HeroLimit` và Yen giữ nguyên. Sell dọn các trụ thử nghiệm.
+- Đặt và bán từng Unit trong cùng trận bằng ngân sách và tiền thưởng thật. Với Xiao, D4C, King Crimson và Tusk Act 4, client quan sát được thay đổi C0 của khớp vai, quái mất HP, tín hiệu Skill và pha Impact.
+- Hồi quy Luau, Blink, DDA mô phỏng, 10 test Node và biên dịch sáu bundle PASS. Không đổi giá, sát thương, SPA, Range, giới hạn đặt hoặc DDA.
+- Replay trong Studio chưa xác nhận trên đợt này. Trận thử đã trở về `WaitingForStart` trước khi gửi yêu cầu Replay. Ca Replay mô phỏng hiện có vẫn PASS.
+
+## Tích hợp Unit anime vào RC hiện tại
+
+- Cấu hình thử nghiệm trên Studio dùng cùng dữ liệu cho quyền sở hữu, Collection, Hotbar, placement cap và Combat. Hai Hero gốc giữ thông số cũ. Slot 3–6 vẫn khóa. Các Unit mới chỉ được cấp trong Studio. Mỗi template là bản sao R6 đã chuẩn hóa pivot xuống chân và loại source script. Model nhập gốc giữ nguyên.
+- Sửa lỗi Equip trong Lobby. `StageResolver.selected` trả màn mặc định ngay cả khi người chơi chưa chọn màn, nên kiểm tra cũ chặn mọi thay đổi Loadout. Server nay xác minh MatchId và vị trí Battle khi nhận Equip/Unequip.
+- Hồi quy Luau, Node và fingerprint bundle kiểm tra cục bộ. Các ca integration Studio được chạy trong Act 1 Normal Fixed qua remote hiện có và UI Hotbar thực tế. Chưa có kiểm thử cân bằng đầy đủ Act 3, multiplayer, mobile hoặc FPS dưới tải.
+- **PASS trong Studio:** Xiao, D4C, King Crimson và Tusk Act 4 qua các ca Equip, Unequip, Hotbar, đặt trụ, sát thương lên quái và Impact của kỹ năng. Các ca dùng quái của wave thật. Các Unit còn lại trong gói import chưa qua chuẩn hóa và không được cấp vào Collection.
+
+## Xiao — VFX phong (Roblox Studio MCP)
+
+- Tạo `ReplicatedStorage.Modules.UnitSkillVFX` trong Edit Mode của RC và xác nhận Source đọc lại khớp workspace. Tái sử dụng nơi chứa hiệu ứng `Workspace.VFX` và chưa đăng ký Xiao vào Loadout hay Combat. Rig gốc giữ nguyên.
+- **PASS trong Studio Client:** Test trên bản clone R6 cục bộ ghi 37 Part WindUp, 52 Attack và 56 Impact. Đã xác nhận Part không collision, touch hoặc query, khớp vai thực sự đổi pose rồi trở về C0 ban đầu, và folder hiệu ứng được dọn. Đã dừng Play Test. Video đủ chất lượng thường và detail thấp được ghi trong `reports/local/Xiao-VFX-studio-preview.mp4`.
+- Chưa xác minh FPS dưới tải nhiều Unit và chưa thực hiện D4C, King Crimson hay Tusk Act 4. Chưa ghi RC xuống đĩa. Bundle 23 đích vẫn giữ `hero-limits-v2`.
+
 ## Collection UI polish
 
 - Đổi nền sang obsidian, thêm banner vàng cam cạnh nhọn và halftone. Grid dùng thẻ gần vuông với 4–5 cột trên desktop theo chiều rộng thực tế. Portrait tăng lên 62% chiều cao panel, có camera cận mặt và xoay chuột hoặc touch. Chỉ số tách thành ba card Damage, SPA và Range. Đóng/mở có Scale và Fade, bản xem trước được giải phóng khi đóng.
@@ -317,3 +338,21 @@ Ma trận từng ca xem [STUDIO_TEST_CHECKLIST](STUDIO_TEST_CHECKLIST.md) và [T
 ```powershell
 node tools/analyze-telemetry.mjs server.log act3-summary.csv 3 world_1
 ```
+
+## Unit Skill VFX và kích thước rig
+
+- **PASS Studio Edit**. Lấy chiều cao từ đáy chân đến đỉnh đầu, bỏ qua tóc, phụ kiện và vũ khí. IceHero đo được 3,009 studs. Xiao, D4C và King Crimson giảm từ 5,000 xuống 3,009 studs. Tusk Act 4 từ 3,748 xuống 3,009 studs. Cả bốn template giữ PrimaryPart và Motor6D hợp lệ. Với template mới, dùng cùng mốc chân–đầu để tính tỷ lệ ScaleTo và đặt lại pivot ở mặt chân trước khi thử đặt trụ.
+- **PASS Studio Play**. Trang bị đủ sáu Unit và đặt bốn Unit mới qua luồng TowerServer trong Act 1 Normal. Vốn đầu trận đủ cho ba Unit mới, sau đó bán King Crimson để đặt Tusk Act 4. Client nhận sự kiện kỹ năng từ server cho cả bốn Unit và quan sát đủ Charge, WindUp, Attack, Impact, Dissolve, tối đa ba cụm VFX cùng tồn tại. Sau khi bán các trụ còn lại, còn 0 trụ và 0 cụm VFX kỹ năng. Video nằm tại `reports/local/Unit-Skill-VFX-gameplay.mp4`.
+- **PASS đồng bộ**. RC đã lưu và khớp 23/23 Source trên đĩa. BuildVersion là `hero-limits-v2`, fingerprint bundle là `cb249a78cca36739be18d8a89169f1a88b6ece152c748c2f08c344751dc2f40a`. SHA-256 của RBXL gốc giữ nguyên.
+- **NOT RUN**. Kiểm tra nâng cấp, ảnh Collection và Hotbar sau khi đổi kích thước, Mobile và benchmark FPS/RAM khi nhiều Unit dùng kỹ năng.
+
+### VFX nâng cao
+
+**Jade Plunge rework.** Chỉ Xiao được đổi sang mesh lưỡi liềm có UV và texture RGBA tạo phía client. Trong Act 1 Normal, Xiao trang bị và đặt thành công. Client ghi nhận mesh dùng EditableImage ở Charge, Attack, Impact và Shockwave. Trong ca chỉ đặt Xiao, HP quái giảm theo các mức 37 và 110 tương ứng đòn thường và kỹ năng. Sau khi bán, còn 0 trụ và 0 mesh JadeSlash. Hai bản ghi `reports/local/JadePlunge-gameplay.mp4` và `reports/local/JadePlunge-close.mp4` dùng hai góc camera trong trận thật. Hai WAV gốc đã chuẩn bị tại `reports/local/JadePlunge-assets`, chưa import vào Roblox. Chất lượng hình ảnh chờ người dùng duyệt. Quyền Mesh/Image APIs cho bản publish chưa kiểm tra. RC đã lưu, khớp 23/23 Source, bundle `ecc8280273eaf087b3c48a5e3ad1b94ab87b74eb04bb1232fa0793dc082ee017`.
+
+**Combat VFX overhaul.** Act 1 Normal trên RC `hero-limits-v2`, bundle `0a6d9a9c1ede43ef4dc58fcdf0441267fd024944251fb7ce2529548b0f36bffb`. Trang bị sáu Unit, đặt và kích hoạt kỹ năng của từng Unit qua trận thật. Ca đặt Tusk ban đầu thiếu Yen, sau khi bán CrimsonHero thì đặt thành công. Client quan sát mảnh va chạm của cả sáu Unit, tối đa bốn PointLight của lớp VFX mới và 0 cụm kỹ năng sau khi bán trụ và chờ dọn. Chênh lệch quan sát giữa mảnh va chạm và timestamp server gửi khoảng 12–35 ms tại các mẫu cuối của mỗi Unit. Đây là phép đo theo timestamp mục tiêu, chưa đối chiếu trực tiếp với thay đổi HP. Video ở `reports/local/Unit-Skill-VFX-overhaul-gameplay.mp4`. Chưa nghiệm thu thẩm mỹ theo từng khung hình, chưa đo FPS/frame time và chưa có tài nguyên flipbook hoặc âm thanh đủ điều kiện dùng.
+
+- **PASS Studio Play**. Trên Act 1 Normal, trang bị đủ sáu Unit và đặt cả bốn Unit mới qua server. Quan sát được vệt Beam cong và sóng Shockwave của từng Unit từ sự kiện kỹ năng thực tế, tối đa ba cụm hiệu ứng cùng tồn tại. Video trong `reports/local/Unit-Skill-VFX-advanced-gameplay.mp4`.
+- **PASS Studio Client**. Phát trực tiếp hiệu ứng Xiao trên rig đang đặt để đo hai mức chi tiết. Sóng xung kích có 7 Beam ở ca gần 30 studs và 4 Beam ở ca xa 100 studs theo khoảng cách ngang. Sau khi bán trụ và chờ hiệu ứng hết hạn, còn 0 trụ và 0 cụm kỹ năng.
+- **PASS Studio Edit**. Bốn rig mới vẫn có chiều cao thân khoảng 3,009 studs và pivot tại mặt chân. Module nạp thành công. RC giữ BuildVersion `hero-limits-v2`, fingerprint bundle `35b047625cfc2f4e1fa341c0595fc980883105f01be6ccb0a77832077204a0d6`.
+- **NOT RUN**. Benchmark FPS/frame time, đo độ lệch giữa frame impact phía client và sát thương server, và kiểm thử riêng đòn thường, animation, Ghost, Mobile. Atlas flipbook, mesh và âm thanh kỹ năng còn chờ tài nguyên có quyền sử dụng đã xác minh.

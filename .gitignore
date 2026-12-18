@@ -5,3 +5,22 @@
 # Rebuild with node tools/generate-studio-sync.mjs
 /tools/generated/
 /reports/local/
+# Cấu hình cục bộ và dữ liệu QA
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.log
+*.tmp
+*.bak
+*.rbxl
+*.rbxlx
+!TowerDefense_DoAn.rbxl
+.superbullet-port
+node_modules/
+*.local.json
+/reports/*.csv
+/reports/*.json
+/reports/*.jsonl
