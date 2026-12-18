@@ -1443,19 +1443,22 @@ local function updatePartyUI(partyData)
 			ui.unitsBox.Visible = true
 			ui.inviteBtn.Visible = false
 
-			for uIdx = 1, 6 do
+			local occupied = 0
+			for _, item in ipairs(member.equippedUnits or {}) do
+				if item then occupied += 1 end
+			end
+			local compact = occupied >= 3
+			for uIdx = 1, UnitLoadout.slotCount do
 				local uData = member.equippedUnits and member.equippedUnits[uIdx]
 				local c = ui.unitCards[uIdx]
 				local heroId = uData and uData.id
-				c.card.Size = UDim2.fromOffset(if heroId then 97 else 33, 58)
+				c.card.Size = UDim2.fromOffset(if compact then 62 elseif heroId then 97 else 33, 58)
 				if c.heroId ~= heroId then
 					c.heroId = heroId
 					local old = c.card:FindFirstChild("HeroPortrait")
 					if old then old:Destroy() end
 					if heroId and partyHeroTemplates then
 						CrystalTheme.heroPortrait(c.card, partyHeroTemplates:FindFirstChild(heroId))
-						local portrait = c.card:FindFirstChild("HeroPortrait")
-						if portrait then portrait.Size = UDim2.fromOffset(39, 58) end
 						c.name.ZIndex, c.cost.ZIndex = c.card.ZIndex + 2, c.card.ZIndex + 2
 						CrystalTheme.label(c.name)
 						CrystalTheme.label(c.cost)
@@ -1464,12 +1467,15 @@ local function updatePartyUI(partyData)
 				if uData then
 					local tint = uData.id == "CrimsonHero" and CrystalTheme.red or CrystalTheme.ice
 					CrystalTheme.surface(c.card, tint, false)
-					c.name.Position = UDim2.fromOffset(39, 4)
-					c.name.Size = UDim2.fromOffset(55, 32)
-					c.name.Text = (uData.name or heroId) .. "\nLv. " .. tostring(uData.level or 1)
-					c.name.TextSize = 10
-					c.cost.Position = UDim2.fromOffset(39, 38)
-					c.cost.Size = UDim2.fromOffset(55, 16)
+					local portrait = c.card:FindFirstChild("HeroPortrait")
+					if portrait then portrait.Size = UDim2.fromOffset(if compact then 62 else 39, if compact then 40 else 58) end
+					c.name.Position = if compact then UDim2.fromOffset(1, 33) else UDim2.fromOffset(39, 4)
+					c.name.Size = if compact then UDim2.fromOffset(60, 15) else UDim2.fromOffset(55, 32)
+					c.name.Text = (uData.name or heroId) .. (if compact then "" else "\nLv. " .. tostring(uData.level or 1))
+					c.name.TextSize = if compact then 9 else 10
+					c.cost.Position = if compact then UDim2.fromOffset(1, 47) else UDim2.fromOffset(39, 38)
+					c.cost.Size = if compact then UDim2.fromOffset(60, 10) else UDim2.fromOffset(55, 16)
+					c.cost.TextSize = if compact then 8 else 10
 					c.cost.Text = tostring(uData.cost) .. " ¥"
 				else
 					CrystalTheme.surface(c.card, CrystalTheme.slate, false)
@@ -1636,6 +1642,200 @@ end)
 
 -- Lang nghe trang thai vi tri tu Server (Lobby vs Battle)
 local collection = require(Modules:WaitForChild("UnitCollectionView")).mount(screenGui, player, RE_PartyAction)
+do
+	local summon = Remotes:WaitForChild("DeckSummon")
+	local cinematic = require(Modules:WaitForChild("SummonCinematic"))
+	local units = require(Modules.UnitLoadout).units
+	local towers = ReplicatedStorage:WaitForChild("Towers")
+	local panel = Instance.new("CanvasGroup")
+	panel.Name = "SummonWindow"
+	panel.Size = UDim2.fromScale(0.86, 0.82)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.BackgroundColor3 = Color3.fromRGB(26, 17, 49)
+	panel.ZIndex = 85
+	panel.Visible = false
+	panel.Parent = screenGui
+	createCorner(panel, 16)
+	createStroke(panel, Color3.fromRGB(179, 129, 255), 2)
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(98, 75, 143))
+	gradient.Rotation = 85
+	gradient.Parent = panel
+
+	local function label(parent, name, caption, pos, size, color)
+		local item = Instance.new("TextLabel")
+		item.Name, item.Text, item.Position, item.Size = name, caption, pos, size
+		item.Font, item.TextScaled, item.TextWrapped = FONT_TITLE, true, true
+		item.TextColor3 = color or Color3.fromRGB(247, 237, 255)
+		item.BackgroundTransparency = 1
+		item.ZIndex = 87
+		item.Parent = parent
+		return item
+	end
+	local function button(name, caption, x, y, width, color)
+		local item = Instance.new("TextButton")
+		item.Name, item.Text = name, caption
+		item.Position, item.Size = UDim2.fromScale(x, y), UDim2.fromScale(width, 0.095)
+		item.BackgroundColor3, item.TextColor3 = color, Color3.new(1, 1, 1)
+		item.TextScaled, item.Font, item.ZIndex = true, FONT_TITLE, 88
+		item.Parent = panel
+		createCorner(item, 9)
+		addHoverEffect(item, color, color:Lerp(Color3.new(1, 1, 1), 0.22))
+		return item
+	end
+	label(panel, "Title", "✦ SUMMON", UDim2.fromScale(.04, .025), UDim2.fromScale(.4, .08), Color3.fromRGB(255, 213, 132))
+	local balance = label(panel, "Gems", "", UDim2.fromScale(.56, .025), UDim2.fromScale(.29, .08))
+	local close = button("Close", "×", .89, .025, .08, Color3.fromRGB(119, 60, 152))
+	local status = label(panel, "Status", "", UDim2.fromScale(.04, .73), UDim2.fromScale(.92, .13))
+	local first = button("SummonOne", "SUMMON ×1 · 50 Gems", .04, .88, .44, Color3.fromRGB(45, 90, 165))
+	local ten = button("SummonTen", "SUMMON ×10 · 500 Gems", .52, .88, .44, Color3.fromRGB(112, 54, 170))
+	local viewCollection = button("ViewCollection", "COLLECTION", .04, .655, .22, Color3.fromRGB(85, 59, 125))
+	local reduced = button("ReducedMotion", "HIỆU ỨNG: BẬT", .04, .135, .27, Color3.fromRGB(65, 47, 108))
+	viewCollection.Visible = false
+	reduced.Position = UDim2.fromScale(.40, .039)
+	reduced.Size = UDim2.fromScale(.16, .052)
+	local animationMode = "Full"
+	reduced.Activated:Connect(function()
+		animationMode = if animationMode == "Full" then "Short" elseif animationMode == "Short" then "Skip" else "Full"
+		reduced.Text = if animationMode == "Full" then "HIỆU ỨNG: BẬT" elseif animationMode == "Short" then "HIỆU ỨNG: NGẮN" else "HIỆU ỨNG: BỎ QUA"
+	end)
+	local cards = Instance.new("ScrollingFrame")
+	cards.Name = "BannerCards"
+	cards.Position, cards.Size = UDim2.fromScale(.04, .14), UDim2.fromScale(.92, .57)
+	cards.CanvasSize, cards.AutomaticCanvasSize = UDim2.new(), Enum.AutomaticSize.Y
+	cards.BackgroundTransparency, cards.ScrollBarThickness, cards.ZIndex = 1, 5, 86
+	cards.Parent = panel
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize, grid.CellPadding = UDim2.new(.23, 0, .91, 0), UDim2.new(.018, 0, .035, 0)
+	grid.Parent = cards
+	local colors = {Rare = Color3.fromRGB(95, 173, 255), Epic = Color3.fromRGB(195, 111, 255),
+		Legendary = Color3.fromRGB(255, 210, 100), Mythic = Color3.fromRGB(255, 103, 161)}
+	local state, busy, showingResults
+	local finishReveal
+	local lastCount = 1
+
+	local function draw(entries)
+		for _, child in cards:GetChildren() do if child:IsA("Frame") then child:Destroy() end end
+		for index, entry in ipairs(entries) do
+			local info = units[entry.id]
+			local tint = colors[info.rarity]
+			local card = Instance.new("Frame")
+			card.LayoutOrder, card.BackgroundColor3, card.ZIndex = index, tint:Lerp(Color3.fromRGB(18, 12, 34), .85), 86
+			card.Parent = cards
+			createCorner(card, 10)
+			createStroke(card, tint, 1.4)
+			CrystalTheme.heroPortrait(card, towers:FindFirstChild(entry.id))
+			local portrait = card:FindFirstChild("HeroPortrait")
+			if portrait then portrait.Size, portrait.ZIndex = UDim2.fromScale(1, .72), 86 end
+			label(card, "Name", info.name, UDim2.fromScale(.04, .72), UDim2.fromScale(.92, .13))
+			label(card, "Rarity", info.rarity .. " · " .. entry.detail, UDim2.fromScale(.04, .85), UDim2.fromScale(.92, .13), tint)
+		end
+		cards.CanvasPosition = Vector2.zero
+	end
+	local function refreshState(data)
+		state = data
+		balance.Text = string.format("◇ %d Gems", data.gems)
+		status.Text = string.format("Legendary %d/50  ·  Mythic %d/200\nMythic ưu tiên ở lượt bảo hiểm", data.legendary, data.mythic)
+	end
+	local function invoke(count, sequence)
+		local ok, result = pcall(function() return summon:InvokeServer(count, sequence) end)
+		return if ok and type(result) == "table" then result else {error = "Connection"}
+	end
+	local function banner()
+		if busy then return end
+		busy = true
+		local data = invoke(0)
+		busy = false
+		if data.error then status.Text = data.error; return end
+		refreshState(data)
+		showingResults = false
+		viewCollection.Visible = false
+		first.Text, ten.Text, ten.Visible = "SUMMON ×1 · 50 Gems", "SUMMON ×10 · 500 Gems", true
+		local entries = {}
+		for id, chance in pairs(data.rates) do table.insert(entries, {id = id, detail = string.format("%.2f%%", chance)}) end
+		table.sort(entries, function(a, b) return units[a.id].name < units[b.id].name end)
+		draw(entries)
+	end
+	local function pull(count)
+		if busy or not state then return end
+		busy = true
+		local data = invoke(count, state.sequence + 1)
+		busy = false
+		if data.error then
+			status.Text = if data.error == "NotEnoughGems" then "Not Enough Gems!" else data.error
+			return
+		end
+		refreshState(data)
+		showingResults = true
+		lastCount = count
+		local entries = {}
+		local featured
+		local rank = {Rare = 1, Epic = 2, Legendary = 3, Mythic = 4}
+		for _, reward in ipairs(data.results) do
+			local entry = {id = reward.id, detail = if reward.shards == 0 then "NEW" else "DUPLICATE +" .. reward.shards .. " Shards"}
+			table.insert(entries, entry)
+			if not featured or rank[reward.rarity] > rank[units[featured.id].rarity] then featured = entry end
+		end
+		local completed = false
+		local function finish()
+			if completed then return end
+			completed = true
+			finishReveal = nil
+			viewCollection.Visible, first.Visible, ten.Visible = true, true, true
+			first.Text = "CONTINUE"
+			ten.Text = string.format("SUMMON AGAIN ×%d · %d Gems", count, count * 50)
+			grid.CellSize = UDim2.new(.23, 0, .91, 0)
+			draw(entries)
+			if featured then
+				local info = units[featured.id]
+				local detail = if info.role == "Farm" then "Farm" else string.format("DMG %s  ·  SPA %ss", info.damage, info.attackRate)
+				status.Text = string.format("%s  ·  %s  ·  Range %s  ·  %d ¥  ·  Limit %d",
+					info.name, detail, info.range, info.price, info.placementLimit)
+			end
+		end
+		if animationMode == "Skip" or not featured then finish(); return end
+		first.Visible, ten.Visible = false, false
+		finishReveal = cinematic.play(featured, units[featured.id], animationMode, finish)
+		if not finishReveal then finish() end
+	end
+	viewCollection.Activated:Connect(function()
+		panel.Visible = false
+		collection.open()
+	end)
+	first.Activated:Connect(function() if showingResults then banner() else pull(1) end end)
+	ten.Activated:Connect(function() pull(if showingResults then lastCount else 10) end)
+	close.Activated:Connect(function()
+		if finishReveal then finishReveal() end
+		panel.Visible = false
+	end)
+	local function open()
+		if player:GetAttribute("DeckMatchId") then return end
+		panel.Visible, panel.GroupTransparency = true, 1
+		TweenService:Create(panel, TweenInfo.new(.22), {GroupTransparency = 0}):Play()
+		banner()
+	end
+	local function connectButton(item)
+		if item:IsA("GuiButton") and (item.Name == "SummonButton" or item.Name == "Btn_Summon") then
+			item.Activated:Connect(open)
+		end
+	end
+	for _, item in player.PlayerGui:GetDescendants() do connectButton(item) end
+	player.PlayerGui.DescendantAdded:Connect(connectButton)
+	game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, who)
+		local lobby = workspace:FindFirstChild("MainLobby")
+		if who == player and lobby and prompt:IsDescendantOf(lobby)
+			and prompt:HasTag("DeckOfficialSummonPrompt") then
+			open()
+		end
+	end)
+	local function updateGems()
+		local amount = player:GetAttribute("DeckGems")
+		if type(amount) == "number" then gemsLabel.Text = "◇ " .. amount end
+	end
+	player:GetAttributeChangedSignal("DeckGems"):Connect(updateGems)
+	updateGems()
+end
 local RE_LocationChanged = Remotes:WaitForChild("LocationChanged")
 RE_LocationChanged.OnClientEvent:Connect(function(loc)
 	if loc == "LoadoutEmpty" then

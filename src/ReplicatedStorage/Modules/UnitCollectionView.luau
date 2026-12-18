@@ -78,8 +78,14 @@ local function button(parent, name, value, bounds, size, tint)
     return item
 end
 
+local elementStyles = {
+    Ice = {Theme.ice, "❄"}, Fire = {fire, "♨"}, Wind = {Color3.fromRGB(67, 229, 183), "≋"},
+    Space = {Theme.purple, "◎"}, Time = {Theme.red, "◷"}, Spin = {Color3.fromRGB(255, 151, 212), "✦"},
+}
+
 local function colorFor(unit)
-    return if unit.element == "Ice" then Theme.ice else fire
+    local style = elementStyles[unit.element]
+    return style and style[1] or Theme.ice
 end
 
 function Collection.mount(gui, player, partyAction)
@@ -220,11 +226,12 @@ function Collection.mount(gui, player, partyAction)
     local selected, currentPortrait
     local cards = {}
     local lobby, filterIndex, sortIndex = true, 1, 1
-    local filters = {"All units", "Equipped", "Not equipped", "Ice", "Fire"}
+    local filters = {"All units", "Equipped", "Not equipped", "Ice", "Fire", "Wind", "Space", "Time", "Spin"}
     local sorts = {"Name", "Price", "Level"}
     local worn = player:GetAttribute("DeckLoadout")
     local owned = {}
     local nextRequest = 0
+    local loadoutStatus, pendingAction = "", nil
     local savedOrder
     local opened = false
     local fadeTween, sizeTween
@@ -252,10 +259,14 @@ function Collection.mount(gui, player, partyAction)
         for _, tag in ipairs(tags) do tag.Visible = true end
         local cap = Placement.heroLimit(selected)
         statRow.Visible = true
-        metrics[1].Text, metrics[2].Text, metrics[3].Text = tostring(unit.damage), string.format("%.1fs", unit.attackRate), tostring(unit.range)
+        local farm = unit.role == "Farm"
+        statRow.Visible = not farm
+        if not farm then
+            metrics[1].Text, metrics[2].Text, metrics[3].Text = tostring(unit.damage), string.format("%.1fs", unit.attackRate), tostring(unit.range)
+        end
         cost.Text = string.format("PLACEMENT    %d ¥", unit.price)
         limit.Text = "LIMIT    " .. tostring(cap)
-        skill.Text = "✦   " .. unit.skillName
+        skill.Text = if farm then ("EPIC • FARM   ¥" .. unit.farmIncome[1] .. " / WAVE") else "✦   " .. unit.skillName
         if currentPortrait and currentPortrait:GetAttribute("UnitId") == selected then return end
         if currentPortrait then currentPortrait:Destroy() end
         Theme.surface(preview, colorFor(unit), false)
@@ -337,7 +348,8 @@ function Collection.mount(gui, player, partyAction)
                 local lv = text(card, "Level", "", box(0.06, 0.035, 0.57, 0.16), 14)
                 lv.TextXAlignment = Enum.TextXAlignment.Left
                 local mark = text(card, "Equipped", "✓", box(0.064, 0.18, 0.26, 0.23), 24, Theme.green)
-                local icon = text(card, "Element", if unit.element == "Ice" then "❄" else "♨", box(0.71, 0.035, 0.23, 0.22), 22, tint)
+                local style = elementStyles[unit.element]
+                local icon = text(card, "Element", style and style[2] or "✦", box(0.71, 0.035, 0.23, 0.22), 22, tint)
                 local price = text(card, "Price", tostring(unit.price) .. " ¥", box(0.30, 0.67, 0.63, 0.13), 15, Theme.gold)
                 price.TextXAlignment = Enum.TextXAlignment.Right
                 local label = text(card, "UnitName", unit.name, box(0.06, 0.81, 0.89, 0.15), 16)
@@ -377,8 +389,8 @@ function Collection.mount(gui, player, partyAction)
             outline(item.button, "BevelShadow", colorFor(Loadout.units[id]), 4, if id == selected then 0.42 else 0.81)
         end
         empty.Visible = visible == 0
-        loadoutLabel.Text = string.format("LOADOUT  %d / %d   •   %d SLOTS LOCKED",
-            equippedCount, Loadout.unlockedSlots, Loadout.slotCount - Loadout.unlockedSlots)
+        local countText = string.format("LOADOUT %d/%d", equippedCount, Loadout.unlockedSlots)
+        loadoutLabel.Text = if loadoutStatus ~= "" then countText .. "\n" .. loadoutStatus else countText
         clear.Visible = equippedCount > 0
         renderDetails()
     end
@@ -417,10 +429,34 @@ function Collection.mount(gui, player, partyAction)
 
     local function request(action, id)
         local now = os.clock()
-        if not lobby or not opened or now < nextRequest then return end
+        if not lobby or not opened or pendingAction or now < nextRequest then return end
         nextRequest = now + 0.26
+        local pending = {action = action}
+        pendingAction = pending
+        loadoutStatus = "Updating…"
+        refresh()
         partyAction:FireServer(action, id)
+        task.delay(1.5, function()
+            if pendingAction ~= pending then return end
+            pendingAction = nil
+            loadoutStatus = "No response. Try again."
+            refresh()
+        end)
     end
+    local rejection = {
+        LobbyOnly = "Change your loadout in the Lobby.",
+        NotOwned = "You do not own this unit.",
+        NotEquipped = "This unit is not equipped.",
+        AlreadyEquipped = "This unit is already equipped.",
+        LoadoutFull = "Loadout is full. Unequip a unit first.",
+        InvalidRequest = "Invalid loadout request.",
+    }
+    partyAction.OnClientEvent:Connect(function(kind, action, result)
+        if kind ~= "LoadoutResult" or not pendingAction or pendingAction.action ~= action then return end
+        pendingAction = nil
+        loadoutStatus = if result == "OK" then "" else (rejection[result] or "Loadout change rejected.")
+        refresh()
+    end)
     equip.Activated:Connect(function()
         if selected then request(if Loadout.contains(worn, selected) then "Unequip" else "Equip", selected) end
     end)
@@ -471,7 +507,10 @@ function Collection.mount(gui, player, partyAction)
         local offset = CFrame.Angles(0, -delta * 0.012, 0):VectorToWorldSpace(camera.CFrame.Position - center)
         camera.CFrame = CFrame.lookAt(center + offset, center)
     end)
-    return {setLobby = function(value) lobby = value; if not lobby then toggle(false) end end}
+    return {
+        open = function() if lobby then toggle(true) end end,
+        setLobby = function(value) lobby = value; if not lobby then toggle(false) end end,
+    }
 end
 
 return Collection

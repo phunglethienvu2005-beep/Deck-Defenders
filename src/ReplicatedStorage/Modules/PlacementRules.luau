@@ -1,16 +1,11 @@
 local PlacementRules = {}
 
-local HERO_LIMITS = {
-    IceHero = 4,
-    CrimsonHero = 4,
-}
-local TOTAL_HERO_LIMIT = 0
-for _, limit in pairs(HERO_LIMITS) do
-    TOTAL_HERO_LIMIT += limit
-end
+local UnitLoadout = require(script.Parent.UnitLoadout)
+local TOTAL_HERO_LIMIT = 8
 
 function PlacementRules.heroLimit(unitName)
-    return HERO_LIMITS[unitName]
+    local unit = UnitLoadout.units[unitName]
+    return unit and unit.placementLimit
 end
 
 function PlacementRules.countHeroes(towerFolder, userId, matchId)
@@ -21,7 +16,7 @@ function PlacementRules.countHeroes(towerFolder, userId, matchId)
             and tower:GetAttribute("DeckMatchId") == matchId then
             local unitName = tower:GetAttribute("UnitType")
             -- Registration is defined by the server's tags, even if a rig part is missing.
-            if HERO_LIMITS[unitName] then
+            if PlacementRules.heroLimit(unitName) then
                 counts[unitName] = (counts[unitName] or 0) + 1
                 total += 1
             end
@@ -31,7 +26,7 @@ function PlacementRules.countHeroes(towerFolder, userId, matchId)
 end
 
 function PlacementRules.heroLimitReason(unitName, counts, total)
-    local limit = HERO_LIMITS[unitName]
+    local limit = PlacementRules.heroLimit(unitName)
     if not limit then return "Invalid" end
     if (counts[unitName] or 0) >= limit then return "HeroLimit" end
     if total >= TOTAL_HERO_LIMIT then return "OwnerLimit" end

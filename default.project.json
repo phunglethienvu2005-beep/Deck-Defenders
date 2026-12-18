@@ -1,0 +1,36 @@
+{
+  "name": "Roblox Game ĐACN",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$path": "src/ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "$className": "ReplicatedStorage"
+    },
+    "ServerScriptService": {
+      "$path": "src/ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "$className": "ServerScriptService"
+    },
+    "StarterGui": {
+      "$path": "src/StarterGui",
+      "$ignoreUnknownInstances": true,
+      "$className": "StarterGui"
+    },
+    "Workspace": {
+      "$path": "src/Workspace",
+      "$ignoreUnknownInstances": true,
+      "$className": "Workspace"
+    },
+    "ServerStorage": {
+      "$path": "src/ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "$className": "ServerStorage"
+    },
+    "StarterPlayer": {
+      "$path": "src/StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "$className": "StarterPlayer"
+    }
+  }
+}

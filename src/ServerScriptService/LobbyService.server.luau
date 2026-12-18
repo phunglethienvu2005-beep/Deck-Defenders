@@ -9,6 +9,7 @@ local Modules = ReplicatedStorage:WaitForChild("Modules")
 local StageResolver = require(script.Parent:WaitForChild("StageResolver"))
 local StageData = require(Modules:WaitForChild("StageData"))
 local UnitLoadout = require(Modules:WaitForChild("UnitLoadout"))
+local PlacementRules = require(Modules:WaitForChild("PlacementRules"))
 
 local function getOrCreateFolder(parent, name)
 	local f = parent:FindFirstChild(name)
@@ -49,6 +50,39 @@ local TIPS = {
 }
 
 local playerProfiles = {}
+local SummonTransaction = require(script.Parent:WaitForChild("SummonTransaction"))
+local ProfileTemplate = require(ReplicatedStorage.Modules:WaitForChild("DeckProfileTemplate"))
+local summonRemote = getOrCreateRemote(Remotes, "RemoteFunction", "DeckSummon")
+local summonRandom = Random.new()
+local persistentTest = RunService:IsStudio() and game:GetAttribute("DeckUsePersistentTestProfiles") == true
+local profileStore
+local profileLibrary
+local sessions = {}
+local loadingProfiles = {}
+local savingSummons = {}
+if persistentTest then
+	profileLibrary = require(script.Parent:WaitForChild("DeckProfileStore"))
+	profileStore = profileLibrary.New("DeckDefenders_Test_V1", ProfileTemplate)
+end
+
+local function openTestProfile(player)
+	if not persistentTest or sessions[player] or loadingProfiles[player] then return end
+	loadingProfiles[player] = true
+	while profileLibrary.DataStoreState == "NotReady" and player.Parent == Players do task.wait(.1) end
+	if player.Parent == Players and profileLibrary.DataStoreState == "Access" then
+		local session = profileStore:StartSessionAsync("Player_" .. player.UserId, {
+			Cancel = function() return player.Parent ~= Players end,
+		})
+		if session and player.Parent == Players then
+			session:Reconcile()
+			session.OnSessionEnd:Connect(function() sessions[player] = nil end)
+			sessions[player] = session
+		elseif session then
+			session:EndSession()
+		end
+	end
+	loadingProfiles[player] = nil
+end
 local parties = {}
 local playerToParty = {}
 local actionCooldowns = {}
@@ -83,10 +117,105 @@ local function getPlayerData(player)
 	}
 
 	for _, id in ipairs(UnitLoadout.starters) do defaultData.ownedUnits[id] = 1 end
+	if RunService:IsStudio() then
+		for id, info in pairs(UnitLoadout.units) do
+			if info.studioOnly then defaultData.ownedUnits[id] = 1 end
+		end
+	end
 	player:SetAttribute("DeckOwnedUnits", HttpService:JSONEncode(defaultData.ownedUnits))
 	player:SetAttribute("DeckLoadout", table.concat(defaultData.loadout, "|"))
+	if RunService:IsStudio() then
+		local summon = table.clone(ProfileTemplate)
+		summon.Gems = defaultData.gems
+		summon.OwnedUnits = table.clone(ProfileTemplate.OwnedUnits)
+		summon.UnitLevels = table.clone(ProfileTemplate.UnitLevels)
+		summon.UnitShards = {}
+		defaultData.summon = summon
+		defaultData.summonSequence = 0
+		player:SetAttribute("DeckGems", summon.Gems)
+	end
 	playerProfiles[player.UserId] = defaultData
 	return defaultData
+end
+
+local function refreshPersistentLobby(player, lobby)
+	if not persistentTest then return true end
+	local session = sessions[player]
+	if not session or not session:IsActive() then return false end
+	if lobby.summon ~= session.Data and not savingSummons[player] then
+		local data = session.Data
+		lobby.summon, lobby.summonSequence, lobby.lastSummon = data, data.SummonSequence, data.LastSummon
+		lobby.gems, lobby.gold, lobby.level, lobby.loadout = data.Gems, data.Gold, data.Level, table.clone(data.Loadout)
+		for id in pairs(data.OwnedUnits) do lobby.ownedUnits[id] = data.UnitLevels[id] or 1 end
+		player:SetAttribute("DeckGems", data.Gems)
+		player:SetAttribute("DeckOwnedUnits", HttpService:JSONEncode(lobby.ownedUnits))
+		player:SetAttribute("DeckLoadout", table.concat(lobby.loadout, "|"))
+	end
+	return true
+end
+
+local tierOdds = { Rare = 65, Epic = 25, Legendary = 9, Mythic = 1 }
+local function availableBanner()
+	local banner, counts = {}, {}
+	for id, info in pairs(UnitLoadout.units) do
+		if info.summonable then
+			local model = ReplicatedStorage.Towers:FindFirstChild(id)
+			if model and PlacementRules.validTemplate(model) then
+				banner[id] = info
+				counts[info.rarity] = (counts[info.rarity] or 0) + 1
+			end
+		end
+	end
+	return banner, counts
+end
+
+summonRemote.OnServerInvoke = function(player, count, sequence)
+	if not RunService:IsStudio() or player:GetAttribute("DeckMatchId") then return {error = "Unavailable"} end
+	if count ~= 0 and count ~= 1 and count ~= 10 then return {error = "InvalidCount"} end
+	local lobby = getPlayerData(player)
+	if savingSummons[player] then return {error = "SavePending"} end
+	if not refreshPersistentLobby(player, lobby) then return {error = "ProfileUnavailable"} end
+	local data = lobby.summon
+	local banner, counts = availableBanner()
+	if count == 0 then
+		local rates = {}
+		for id, info in pairs(banner) do rates[id] = tierOdds[info.rarity] / counts[info.rarity] end
+		return {gems = data.Gems, legendary = data.LegendaryPity, mythic = data.MythicPity,
+			sequence = lobby.summonSequence, rates = rates}
+	end
+	if typeof(sequence) ~= "number" then return {error = "InvalidSequence"} end
+	if sequence == lobby.summonSequence and lobby.lastSummon then return lobby.lastSummon end
+	if sequence ~= lobby.summonSequence + 1 then return {error = "InvalidSequence"} end
+	if not checkCooldown(player, 0.35) then return {error = "Busy"} end
+	local staged, results = SummonTransaction.stage(data, banner, count, summonRandom)
+	if not staged then return {error = results} end
+	local receipt = {gems = staged.Gems, legendary = staged.LegendaryPity, mythic = staged.MythicPity,
+		sequence = sequence, results = results}
+	if persistentTest then
+		local session = sessions[player]
+		savingSummons[player] = true
+		staged.SummonSequence, staged.LastSummon = sequence, receipt
+		staged.Loadout = table.clone(lobby.loadout)
+		session.Data = staged
+		session:Save()
+		local deadline = os.clock() + 12
+		while session:IsActive() and os.clock() < deadline
+			and (session.LastSavedData.SummonSequence or 0) < sequence do task.wait(.12) end
+		savingSummons[player] = nil
+		if (session.LastSavedData.SummonSequence or 0) < sequence then
+			-- The write may have succeeded without an acknowledgement. Require a fresh session before retrying.
+			session:EndSession()
+			return {error = "SavePending"}
+		end
+	end
+	lobby.summon = staged
+	lobby.summonSequence = sequence
+	lobby.gems = staged.Gems
+	for id in pairs(staged.OwnedUnits) do lobby.ownedUnits[id] = staged.UnitLevels[id] or 1 end
+	lobby.lastSummon = receipt
+	player:SetAttribute("DeckGems", staged.Gems)
+	player:SetAttribute("DeckOwnedUnits", HttpService:JSONEncode(lobby.ownedUnits))
+	return lobby.lastSummon
 end
 
 local function equippedUnits(profile)
@@ -287,6 +416,7 @@ RF_GetLobbyData.OnServerInvoke = function(player)
 	if now - (lobbyReadAt[player] or -math.huge) < 0.5 then return nil end
 	lobbyReadAt[player] = now
 	local data = getPlayerData(player)
+	if not refreshPersistentLobby(player, data) then return nil end
 	local partyId = playerToParty[player]
 	local party = partyId and parties[partyId]
 	if not party then
@@ -318,16 +448,32 @@ RE_PartyAction.OnServerEvent:Connect(function(player, action, payload)
 
 	local partyId = playerToParty[player]
 	local party = partyId and parties[partyId]
-	if not party or party.inMatch then return end
 	if action == "Equip" or action == "Unequip" or action == "UnequipAll" then
-		if player:GetAttribute("DeckMatchId") or StageResolver.selected(player) then return end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not party or party.inMatch or player:GetAttribute("DeckMatchId") or not root or not root:IsA("BasePart")
+			or PlacementRules.inBattle(root.Position, 200) then
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, "LobbyOnly")
+			return
+		end
 		local profile = getPlayerData(player)
-		if UnitLoadout.change(profile.loadout, profile.ownedUnits, action, payload) then
-			player:SetAttribute("DeckLoadout", table.concat(profile.loadout, "|"))
+		if savingSummons[player] or not refreshPersistentLobby(player, profile) then
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, "ProfileUnavailable")
+			return
+		end
+		local changed, reason = UnitLoadout.change(profile.loadout, profile.ownedUnits, action, payload)
+		if changed then
+			if persistentTest then sessions[player].Data.Loadout = table.clone(profile.loadout) end
+			local encoded = table.concat(profile.loadout, "|")
+			player:SetAttribute("DeckLoadout", encoded)
 			syncParty(party)
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, "OK")
+		else
+			RE_PartyAction:FireClient(player, "LoadoutResult", action, reason)
 		end
 		return
 	end
+	if not party or party.inMatch then return end
 
 	if action == "SetStage" and party.leader == player then
 		if typeof(payload) ~= "table" then return end
@@ -492,9 +638,12 @@ end)
 
 Players.PlayerAdded:Connect(function(player)
 	createParty(player)
+	task.spawn(openTestProfile, player)
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	local session = sessions[player]
+	if session then session:EndSession() end
 	leaveParty(player, false)
 	playerProfiles[player.UserId] = nil
 	actionCooldowns[player.UserId] = nil

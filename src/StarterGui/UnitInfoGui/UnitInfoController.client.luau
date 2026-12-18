@@ -7,6 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local UnitLoadout = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("UnitLoadout"))
+local AttackRangeIndicator = require(ReplicatedStorage.Modules:WaitForChild("AttackRangeIndicator"))
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -279,6 +281,8 @@ end
 local dmgValueLabel = createStatCard(0, Color3.fromRGB(45, 18, 22), Color3.fromRGB(160, 40, 50), "rbxassetid://6031094678", "DMG", Color3.fromRGB(255, 70, 85), "SS", Color3.fromRGB(35, 75, 160))
 local spaValueLabel = createStatCard(36, Color3.fromRGB(15, 32, 48), Color3.fromRGB(30, 100, 150), "rbxassetid://6031265976", "SPA", Color3.fromRGB(50, 200, 255), "SS", Color3.fromRGB(35, 75, 160))
 local rngValueLabel = createStatCard(72, Color3.fromRGB(45, 36, 15), Color3.fromRGB(160, 120, 25), "rbxassetid://6031260884", "RNG", Color3.fromRGB(255, 205, 50), "SSS", Color3.fromRGB(140, 45, 160))
+local farmValueLabel = createStatCard(0, Color3.fromRGB(45, 36, 15), Color3.fromRGB(160, 120, 25), "", "FARM", Color3.fromRGB(255, 205, 50), "¥", Color3.fromRGB(90, 65, 20))
+farmValueLabel.Parent.Visible = false
 
 -- Row 4: Crit Card
 local critCard = Instance.new("Frame", statsArea)
@@ -475,17 +479,42 @@ local function createAbilityCard(yPos, hotkey, title, iconBg, strokeColor)
     nameL.TextXAlignment = Enum.TextXAlignment.Center
     nameL.Text = title
 
-    return card, nameL
+    return card, nameL, hk, flare
 end
 
-local abCard1, abName1 = createAbilityCard(0, "E", "Glacial Burst", Color3.fromRGB(30, 80, 140), Color3.fromRGB(80, 160, 240))
+local abCard1, abName1, abHotkey1, abBackdrop1 = createAbilityCard(0, "E", "Glacial Burst", Color3.fromRGB(30, 80, 140), Color3.fromRGB(80, 160, 240))
 local abCard2, abName2 = createAbilityCard(76, "28s", "Arcane Staff", Color3.fromRGB(60, 30, 90), Color3.fromRGB(160, 80, 240))
+local gojoSkillIcon = Instance.new("ImageLabel")
+gojoSkillIcon.Name = "GojoSkillIcon"
+gojoSkillIcon.Size = UDim2.fromScale(1, 1)
+gojoSkillIcon.BackgroundTransparency = 1
+gojoSkillIcon.ScaleType = Enum.ScaleType.Fit
+gojoSkillIcon.Visible = false
+gojoSkillIcon.Parent = abBackdrop1
+local gojoSkillDetails = Instance.new("TextLabel")
+gojoSkillDetails.Name = "GojoSkillDetails"
+gojoSkillDetails.Size = UDim2.fromOffset(150, 58)
+gojoSkillDetails.Position = UDim2.fromOffset(-38, 76)
+gojoSkillDetails.BackgroundColor3 = Color3.fromRGB(25, 18, 38)
+gojoSkillDetails.TextColor3 = Color3.fromRGB(227, 205, 255)
+gojoSkillDetails.Font = Enum.Font.GothamBold
+gojoSkillDetails.TextSize = 11
+gojoSkillDetails.TextWrapped = true
+gojoSkillDetails.Visible = false
+gojoSkillDetails.Parent = abilityContainer
+Instance.new("UICorner", gojoSkillDetails).CornerRadius = UDim.new(0, 6)
 
 ------------------------------------------------------------------------
 -- LOGIC & STATE
 ------------------------------------------------------------------------
 local currentTower: Model? = nil
+local gojoUpgradeMessage = ""
+local gojoLevelConnection: RBXScriptConnection? = nil
 local rangeCircle: Part? = nil
+local attackGuide: any = nil
+local attackGuideUpdate: RBXScriptConnection? = nil
+local gojoGuide: Folder? = nil
+local gojoGuideUpdate: RBXScriptConnection? = nil
 local targetModes = { "First", "Last", "Strongest", "Closest" }
 local autoOn = false
 
@@ -503,6 +532,86 @@ local function createRangeCircle(range: number): Part
     p.Transparency = 0.7
     p.Parent = workspace
     return p
+end
+
+local function clearGojoGuide()
+    if gojoGuideUpdate then gojoGuideUpdate:Disconnect(); gojoGuideUpdate = nil end
+    if gojoGuide then gojoGuide:Destroy(); gojoGuide = nil end
+end
+
+local function clearAttackGuide()
+    if attackGuideUpdate then attackGuideUpdate:Disconnect(); attackGuideUpdate = nil end
+    if attackGuide then attackGuide:Destroy(); attackGuide = nil end
+end
+
+local function showGojoGuide(tower: Model, disk: Part)
+    local folder = Instance.new("Folder")
+    folder.Name = "HollowPurpleAimGuide"
+    folder.Parent = workspace
+    gojoGuide = folder
+    disk.Color = Color3.fromRGB(225, 215, 255)
+    disk.Transparency = 0.90
+    local function line(name: string): Part
+        local segment = Instance.new("Part")
+        segment.Name = name
+        segment.Anchored = true
+        segment.CanCollide, segment.CanTouch, segment.CanQuery = false, false, false
+        segment.Material = Enum.Material.Neon
+        segment.Color = Color3.new(1, 1, 1)
+        segment.Parent = folder
+        return segment
+    end
+    local function connect(segment: Part, a: Vector3, b: Vector3, thickness: number)
+        segment.Size = Vector3.new(thickness, 0.025, (b - a).Magnitude)
+        segment.CFrame = CFrame.lookAt((a + b) / 2, b)
+    end
+    local ring = {}
+    for i = 1, 48 do ring[i] = line("RangeBorder") end
+    local grid = {}
+    for i = 1, 11 do grid[i] = line("LineAoEBorder") end
+    local previousFrame: CFrame? = nil
+    local previousRange: number? = nil
+    local previousUnlocked: boolean? = nil
+    local function update()
+        if not tower.Parent or not tower.PrimaryPart then clearGojoGuide(); return end
+        local root = tower.PrimaryPart
+        local level = tower:GetAttribute("Level") or 0
+        local stats = UnitLoadout.units.Gojo
+        local unlocked = level >= stats.skillUnlockLevel
+        local aim = tower:GetAttribute("HollowPurpleAim") or root.CFrame
+        local range = tower:GetAttribute("HollowPurpleRange") or tower:GetAttribute("Range") or stats.range
+        local floor = tower:GetPivot().Position + Vector3.yAxis * 0.055
+        local planar = Vector3.new(aim.LookVector.X, 0, aim.LookVector.Z)
+        if planar.Magnitude < 0.01 then return end
+        local frame = CFrame.lookAt(floor, floor + planar)
+        if frame == previousFrame and range == previousRange and unlocked == previousUnlocked then return end
+        previousFrame, previousRange, previousUnlocked = frame, range, unlocked
+        disk.Size = Vector3.new(0.022, range * 2, range * 2)
+        disk.CFrame = CFrame.new(floor) * CFrame.Angles(0, 0, math.pi / 2)
+        folder:SetAttribute("Range", range)
+        folder:SetAttribute("Width", stats.purpleLineWidth)
+        folder:SetAttribute("Endpoint", frame.Position + frame.LookVector * range)
+        for i, segment in ipairs(ring) do
+            local a, b = (i - 1) * math.pi / 24, i * math.pi / 24
+            connect(segment, floor + Vector3.new(math.cos(a), 0, math.sin(a)) * range,
+                floor + Vector3.new(math.cos(b), 0, math.sin(b)) * range, 0.095)
+        end
+        for i, segment in ipairs(grid) do
+            segment.Transparency = if not unlocked then 1 elseif i <= 2 then 0 else 0.35
+        end
+        if not unlocked then return end
+        local half = stats.purpleLineWidth / 2
+        local function point(x: number, z: number): Vector3
+            return frame:PointToWorldSpace(Vector3.new(x, 0.02, -z))
+        end
+        for i, x in ipairs({-half, half, 0}) do connect(grid[i], point(x, 0), point(x, range), 0.08) end
+        for i = 0, 7 do
+            local z = range * i / 7
+            connect(grid[i + 4], point(-half, z), point(half, z), 0.065)
+        end
+    end
+    update()
+    if gojoGuide then gojoGuideUpdate = RunService.RenderStepped:Connect(update) end
 end
 
 local function getUpgradeCost(unitName: string, currentLevel: number): number
@@ -531,33 +640,57 @@ function UnitInspector.UpdateDisplay()
     local nextDmg = math.floor(dmg * 1.38)
     local nextRange = range + 1.2
     local nextSPA = math.max(0.4, math.floor((spa - 0.05) * 100) / 100)
-    local upgCost = getUpgradeCost(unitName, lvl)
+    local isGojo = unitName == "Gojo"
+    local config = UnitLoadout.units[unitName]
+    local farm = config and config.role == "Farm"
+    local upgCost = if isGojo or farm then UnitLoadout.upgradeCost(unitName, lvl) else getUpgradeCost(unitName, lvl)
 
     -- Header & Character Card
     unitNameLabel.Text = (unitName == "IceHero" and "Ice Hero (Glacial Emperor)") or (unitName == "CrimsonHero" and "Crimson Hero (Demon Blade)") or unitName
     attackTypeLbl.Text = atkType
+    attackTypeLbl.Text = if farm then "EPIC • GRND • FARM" else atkType
+    if farm then unitNameLabel.Text = config.name end
+    dmgValueLabel.Parent.Visible = not farm
+    spaValueLabel.Parent.Visible = not farm
+    farmValueLabel.Parent.Visible = farm == true
+    critCard.Visible = not farm
+    priorityBtn.Visible = not farm
+    abilityContainer.Visible = not farm
+    if farm then
+        local income = config.farmIncome[lvl + 1]
+        local nextIncome = config.farmIncome[lvl + 2]
+        farmValueLabel.Text = if nextIncome then string.format("¥%d <font color='#55ff77'>→ ¥%d</font>", income, nextIncome) else string.format("¥%d", income)
+    end
 
     -- Stats values
     dmgValueLabel.Text = string.format("%s <font color='#55ff77'>→ %s</font>", formatNumber(dmg), formatNumber(nextDmg))
     spaValueLabel.Text = string.format("%.1fs <font color='#55ff77'>→ %.1fs</font>", spa, nextSPA)
     rngValueLabel.Text = string.format("%.1f <font color='#55ff77'>→ %.1f</font>", range, nextRange)
+    if farm then rngValueLabel.Text = string.format("%.1f", range) end
 
     -- Button labels
     prioSub.Text = mode
-    sellSub.Text = string.format("¥%s", formatNumber(math.floor(invested * 0.7)))
+    local refund = math.floor(invested * 0.7)
+    sellSub.Text = string.format("¥%s", if farm then tostring(refund) else formatNumber(refund))
 
     if lvl >= maxLvl then
         upgTitle.Text = "Upgrade MAX"
         upgSub.Text = "MAX LEVEL"
         upgradeBtn.BackgroundColor3 = Color3.fromRGB(70, 75, 85)
+        if farm then upgradeBtn.BackgroundColor3 = Color3.fromRGB(188, 141, 34) end
     else
         upgTitle.Text = string.format("Upgrade %d/%d", lvl, maxLvl)
-        upgSub.Text = string.format("¥%s", formatNumber(upgCost))
+        upgSub.Text = string.format("¥%s", if isGojo or farm then tostring(upgCost) else formatNumber(upgCost))
         upgradeBtn.BackgroundColor3 = Color3.fromRGB(45, 155, 65)
     end
+    upgradeBtn.Active = not farm or lvl < maxLvl
 
     -- Update 8 segments
     for i, seg in ipairs(progSegments) do
+        local count = if farm then maxLvl else 8
+        seg.Visible = i <= count
+        seg.Size = UDim2.new(1 / count, -3, 1, 0)
+        seg.Position = UDim2.new((i - 1) / count, 1.5, 0, 0)
         if i <= lvl then
             seg.BackgroundColor3 = Color3.fromRGB(70, 230, 100)
         else
@@ -566,26 +699,48 @@ function UnitInspector.UpdateDisplay()
     end
 
     -- Update range circle
-    if rangeCircle and currentTower.PrimaryPart then
+    if rangeCircle and currentTower.PrimaryPart and unitName ~= "Gojo" then
         rangeCircle.Size = Vector3.new(0.25, range * 2, range * 2)
         rangeCircle.CFrame = CFrame.new(currentTower.PrimaryPart.Position - Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
     end
 
     abName1.Text = skillName
+    abCard2.Visible = not isGojo
+    abHotkey1.Visible = not isGojo
+    gojoSkillIcon.Visible = isGojo
+    abName1.TextScaled = isGojo
+    gojoSkillDetails.Visible = isGojo
+    if isGojo then
+        local level = UnitLoadout.units.Gojo.skillUnlockLevel
+        gojoSkillIcon.Image = if lvl >= level then "rbxassetid://10205180639" else "rbxassetid://15883763954"
+        local hint = if lvl >= level then "Skill Unlocked"
+            elseif lvl == level - 1 then "Next Upgrade: " .. level .. "\nNew Skill: Hollow Purple"
+            else "Unlock Hollow Purple at Upgrade " .. level
+        gojoSkillDetails.Text = "Current Skill: " .. skillName .. "\n" .. hint
+        if gojoUpgradeMessage ~= "" then gojoSkillDetails.Text ..= "\n" .. gojoUpgradeMessage end
+    end
 end
 
 function UnitInspector.Open(tower: Model)
+    if gojoLevelConnection then gojoLevelConnection:Disconnect(); gojoLevelConnection = nil end
     currentTower = tower
+    gojoUpgradeMessage = ""
+    if tower:GetAttribute("UnitType") == "Gojo" or tower:GetAttribute("Role") == "Farm" then
+        gojoLevelConnection = tower:GetAttributeChangedSignal("Level"):Connect(UnitInspector.UpdateDisplay)
+    end
 
     -- Setup ViewportFrame with character clone inside WorldModel
     worldModel:ClearAllChildren()
-    local vpClone = tower:Clone()
+    local isGojo = tower:GetAttribute("UnitType") == "Gojo"
+    local towers = ReplicatedStorage:FindFirstChild("Towers")
+    local template = if isGojo and towers then towers:FindFirstChild("Gojo") else nil
+    local vpClone = (if template and template:IsA("Model") then template else tower):Clone()
     vpClone.Parent = worldModel
 
     for _, d in ipairs(vpClone:GetDescendants()) do
         if d:IsA("BasePart") then
             d.Anchored = true
-            d.Transparency = 0
+            if not isGojo then d.Transparency = 0 end
             d.CastShadow = false
         elseif d:IsA("Script") or d:IsA("LocalScript") then
             d:Destroy()
@@ -595,24 +750,65 @@ function UnitInspector.Open(tower: Model)
         -- Canh giua mo hinh trong ViewportFrame tai goc (0, 0, 0)
     local cf, size = vpClone:GetBoundingBox()
     local centerOffset = cf.Position
-    vpClone:PivotTo(CFrame.new(-centerOffset) * CFrame.Angles(0, math.rad(180), 0))
+    if isGojo or tower:GetAttribute("Role") == "Farm" then
+        local boundsFromPivot = vpClone:GetPivot():ToObjectSpace(cf)
+        vpClone:PivotTo(CFrame.Angles(0, math.rad(155), 0) * boundsFromPivot:Inverse())
+    else
+        vpClone:PivotTo(CFrame.new(-centerOffset) * CFrame.Angles(0, math.rad(180), 0))
+    end
 
     local maxDim = math.max(size.X, size.Y, size.Z, 3)
     local camDist = maxDim * 1.45
     local camHeight = size.Y * 0.35
     vpCamera.FieldOfView = 50
     vpCamera.CFrame = CFrame.lookAt(Vector3.new(0, camHeight, camDist), Vector3.new(0, camHeight * 0.8, 0))
+    if isGojo then vpCamera.CFrame = CFrame.lookAt(Vector3.new(0, camHeight * 0.25, camDist), Vector3.zero) end
 
     viewport.Ambient = Color3.fromRGB(240, 240, 240)
     viewport.LightColor = Color3.fromRGB(255, 255, 255)
     viewport.LightDirection = Vector3.new(1, -1, -2)
 
     -- Setup Range Circle
+    clearGojoGuide()
+    clearAttackGuide()
     if rangeCircle then rangeCircle:Destroy() end
+    rangeCircle = nil
     local curRange = tower:GetAttribute("Range") or 22
-    rangeCircle = createRangeCircle(curRange)
-    if tower.PrimaryPart then
-        rangeCircle.CFrame = CFrame.new(tower.PrimaryPart.Position - Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+    if isGojo then
+        local disk = createRangeCircle(curRange)
+        rangeCircle = disk
+        if tower.PrimaryPart then
+            disk.CFrame = CFrame.new(tower.PrimaryPart.Position - Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+        end
+        showGojoGuide(tower, disk)
+    else
+        local guide = AttackRangeIndicator.new(tower)
+        attackGuide = guide
+        local nextDraw = 0
+        attackGuideUpdate = RunService.RenderStepped:Connect(function()
+            local phase = workspace:GetAttribute("GamePhase")
+            if not tower.Parent or tower:GetAttribute("DeckMatchId") ~= workspace:GetAttribute("DeckMatchId")
+                or player:GetAttribute("IsPlacing") or (phase ~= "WaveActive" and phase ~= "Intermission" and phase ~= "WaveClear") then
+                UnitInspector.Close()
+                return
+            end
+            local now = os.clock()
+            if now < nextDraw then return end
+            nextDraw = now + 1 / 20
+            local pivot = tower:GetPivot()
+            local root = tower.PrimaryPart
+            if not root then return end
+            local look = root.CFrame.LookVector
+            local origin = pivot.Position + Vector3.yAxis * 0.06
+            local frame = CFrame.lookAt(origin, origin + Vector3.new(look.X, 0, look.Z))
+            local ref = tower:FindFirstChild("AttackIndicatorTarget")
+            local target = if phase == "WaveActive" and ref and ref:IsA("ObjectValue") then ref.Value else nil
+            local position = if target and target:IsA("Model") and target.PrimaryPart then target.PrimaryPart.Position else nil
+            local config = UnitLoadout.units[tower:GetAttribute("UnitType")]
+            local evolution = config and config.indicatorEvolution
+            if evolution and (tower:GetAttribute("Level") or 0) >= evolution.level then config = evolution end
+            guide:Update(frame, tower:GetAttribute("Range") or curRange, config, position)
+        end)
     end
 
     UnitInspector.UpdateDisplay()
@@ -627,11 +823,30 @@ function UnitInspector.Open(tower: Model)
 end
 
 function UnitInspector.Close()
+    clearGojoGuide()
+    clearAttackGuide()
+    if gojoLevelConnection then gojoLevelConnection:Disconnect(); gojoLevelConnection = nil end
     if rangeCircle then rangeCircle:Destroy(); rangeCircle = nil end
     currentTower = nil
     worldModel:ClearAllChildren()
     mainFrame.Visible = false
 end
+
+RE_Upgrade.OnClientEvent:Connect(function(tower, result, cost, balance)
+    if currentTower ~= tower then return end
+    if result == "Cash" then
+        gojoUpgradeMessage = string.format("Thiếu Yen (%d/%d¥)", balance, cost)
+    elseif result == "Max" then
+        gojoUpgradeMessage = "Đã đạt cấp nâng cấp tối đa"
+    elseif result == "NotOwner" then
+        gojoUpgradeMessage = "Bạn không sở hữu trụ này"
+    elseif result == "Unavailable" then
+        gojoUpgradeMessage = "Chưa thể nâng cấp lúc này"
+    else
+        gojoUpgradeMessage = ""
+    end
+    UnitInspector.UpdateDisplay()
+end)
 
 closeBtn.MouseButton1Click:Connect(UnitInspector.Close)
 
@@ -672,7 +887,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if not mainFrame.Visible or not currentTower then return end
 
-    if input.KeyCode == Enum.KeyCode.R then
+    if input.KeyCode == Enum.KeyCode.R and currentTower:GetAttribute("Role") ~= "Farm" then
         local cur = currentTower:GetAttribute("TargetMode") or "First"
         local idx = table.find(targetModes, cur) or 1
         local nextMode = targetModes[(idx % #targetModes) + 1]
