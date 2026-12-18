@@ -46,14 +46,14 @@ test('Rojo preserves Studio-owned ScreenGui content alongside synced controllers
 
 test('sync manifest agrees with RBXL classes and documented destinations', () => {
     const report = readSource('docs/audit/SOURCE_SYNC_MANIFEST.md');
-    assert.equal(bundle.entries.length, 29);
+    assert.equal(bundle.entries.length, 45);
     const idle = bundle.entries.find(entry => entry.path === 'Workspace/CrimsonHero/IdleAnimation');
     assert.equal(idle.className, 'Script');
     assert.ok(idle.baseline);
     assert.equal(idle.create, undefined);
     assert.match(idle.source, /TweenService/);
     assert.doesNotMatch(idle.source, /507770000|LoadAnimation/);
-    assert.equal(bundle.entries.filter(entry => entry.create).length, 15);
+    assert.equal(bundle.entries.filter(entry => entry.create).length, 31);
     assert.equal(bundle.entries.find(entry => entry.path === 'ServerScriptService/PlayerDash').className, 'Script');
     assert.equal(bundle.entries.find(entry => entry.path === 'StarterPlayer/StarterPlayerScripts/PlayerDash').className, 'LocalScript');
     for (const entry of manifest.entries) {

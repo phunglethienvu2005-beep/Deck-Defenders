@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local StageResolver = require(script.Parent:WaitForChild("StageResolver"))
+local UnitLoadout = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("UnitLoadout"))
 
 local function getOrCreateRemote(parent, name)
     local r = parent:FindFirstChild(name)
@@ -25,7 +26,11 @@ local touchDebounce = {}
 local teleportCooldown = {}
 
 local function teleportToBattle(player, worldId, actId, difficulty)
-    if Workspace:GetAttribute("GamePhase") ~= "WaitingForStart" then return end
+    if Workspace:GetAttribute("GamePhase") ~= "WaitingForStart" or player:GetAttribute("DeckMatchId") ~= nil then return end
+    if not UnitLoadout.hasUnits(player:GetAttribute("DeckLoadout")) then
+        RE_LocationChanged:FireClient(player, "LoadoutEmpty")
+        return
+    end
     local stage
     if worldId == nil and actId == nil and difficulty == nil then
         stage = StageResolver.resolve("world_1", 1, "Normal")

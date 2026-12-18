@@ -8,11 +8,121 @@
   ],
   "entries": [
     {
+      "path": "ServerScriptService/DailyAttendance",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/DailyAttendance.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/PlayerMatchHistory",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/PlayerMatchHistory.luau",
+      "create": true,
+      "previousSources": [
+        "2425:1975460299:1926087089"
+      ]
+    },
+    {
+      "path": "ServerScriptService/PlayerStatistics",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/PlayerStatistics.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/PlayerXP",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/PlayerXP.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/PlayerXPConfig",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/PlayerXPConfig.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/ProgressionAdapter",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/ProgressionAdapter.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/ProgressionCatalog",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/ProgressionCatalog.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/ProgressionClaimDraft",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/ProgressionClaimDraft.luau",
+      "create": true
+    },
+    {
+      "path": "ServerScriptService/ProgressionEvents",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/ProgressionEvents.luau",
+      "create": true,
+      "previousSources": [
+        "466:1612527083:627184077"
+      ]
+    },
+    {
+      "path": "ServerScriptService/ProgressionState",
+      "className": "ModuleScript",
+      "source": "src/ServerScriptService/ProgressionState.luau",
+      "create": true
+    },
+    {
+      "path": "ReplicatedStorage/Modules/PlayerProgressionViews",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/PlayerProgressionViews.luau",
+      "create": true,
+      "previousSources": [
+        "19016:3099517387:1214447613",
+        "7852:2523203549:4278387764",
+        "7760:2895285002:520223019"
+      ]
+    },
+    {
+      "path": "ReplicatedStorage/Modules/PlayerTutorial",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/PlayerTutorial.luau",
+      "create": true
+    },
+    {
+      "path": "ReplicatedStorage/Modules/ProgressionLobbyView",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/ProgressionLobbyView.luau",
+      "create": true,
+      "previousSources": [
+        "16848:2712383979:3340789619",
+        "7000:1890862093:2192062531"
+      ]
+    },
+    {
+      "path": "ReplicatedStorage/Modules/ProgressionPanel",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/ProgressionPanel.luau",
+      "create": true,
+      "previousSources": [
+        "5675:1771091475:3205421427"
+      ]
+    },
+    {
+      "path": "ReplicatedStorage/Modules/ProgressionUnitIndex",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/ProgressionUnitIndex.luau",
+      "create": true
+    },
+    {
       "path": "ReplicatedStorage/Modules/UnitSkillVFX",
       "className": "ModuleScript",
       "source": "src/ReplicatedStorage/Modules/UnitSkillVFX.luau",
       "create": true,
       "previousSources": [
+        "43304:646825810:3692785804",
+        "42305:2134267446:862944193",
         "5899:2434015576:2046784137",
         "5958:537876300:1765377143",
         "10258:2939335843:3998569660",
@@ -29,7 +139,13 @@
         "33376:1073942045:1997848783",
         "33753:384729238:1261584192",
         "34701:1834374617:4281850802",
-        "35473:421737328:977592515"
+        "35473:421737328:977592515",
+        "38237:631534282:335703062",
+        "40080:392230302:809050921",
+        "39755:1393307951:878480333",
+        "41134:4212177748:2545609338",
+        "42251:3927487255:3017051270",
+        "44023:2527609562:2322525695"
       ]
     },
     {
@@ -38,6 +154,7 @@
       "source": "src/ReplicatedStorage/Modules/UnitLoadout.luau",
       "create": true,
       "previousSources": [
+        "5623:4168046028:498464281",
         "1907:3893679863:3571767829",
         "2139:4277931081:1065585776",
         "2992:337926717:1295785083",
@@ -97,6 +214,15 @@
       ]
     },
     {
+      "path": "ReplicatedStorage/Modules/BattleUITheme",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/BattleUITheme.luau",
+      "create": true,
+      "previousSources": [
+        "5969:3225406251:588710254"
+      ]
+    },
+    {
       "path": "ServerScriptService/DifficultyController",
       "className": "ModuleScript",
       "source": "src/ServerScriptService/DifficultyController.luau",
@@ -131,7 +257,10 @@
     {
       "path": "ReplicatedStorage/Modules/EnemyMover",
       "className": "ModuleScript",
-      "source": "src/ReplicatedStorage/Modules/EnemyMover.luau"
+      "source": "src/ReplicatedStorage/Modules/EnemyMover.luau",
+      "previousSources": [
+        "11319:3195411637:939211754"
+      ]
     },
     {
       "path": "ReplicatedStorage/Modules/StageData",
@@ -143,10 +272,12 @@
       "className": "Script",
       "source": "src/ServerScriptService/GameManager.server.luau",
       "previousSources": [
+        "28009:2210282024:3043591723",
         "23700:672184500:2589302076",
         "23769:3974945609:594841920",
         "24049:2595370394:3084452650",
-        "24055:2562288244:904233358"
+        "24055:2562288244:904233358",
+        "26365:1898309718:1231865821"
       ]
     },
     {
@@ -154,6 +285,8 @@
       "className": "Script",
       "source": "src/ServerScriptService/TowerServer_server.luau",
       "previousSources": [
+        "54503:3898241395:3417094925",
+        "54659:3258511807:3757156997",
         "32289:331503955:1011693212",
         "32608:1808149806:180923609",
         "33555:954219481:4247623162",
@@ -170,7 +303,9 @@
         "42346:1202993037:1477427595",
         "42733:668458331:3261908790",
         "47224:4189129681:1124421992",
-        "50242:310078389:2864401311"
+        "50242:310078389:2864401311",
+        "50961:889255928:654257431",
+        "54636:1979293614:3430210904"
       ],
       "rcSeedSource": "32608:1808149806:180923609",
       "rcUpdateSource": "33454:1087251822:4006868643"
@@ -178,13 +313,18 @@
     {
       "path": "ServerScriptService/LobbyManager",
       "className": "Script",
-      "source": "src/ServerScriptService/LobbyManager.server.luau"
+      "source": "src/ServerScriptService/LobbyManager.server.luau",
+      "previousSources": [
+        "3830:882432740:2978165800"
+      ]
     },
     {
       "path": "ServerScriptService/LobbyService",
       "className": "Script",
       "source": "src/ServerScriptService/LobbyService.server.luau",
       "previousSources": [
+        "21807:2096649223:4284396112",
+        "21577:2730846173:175547636",
         "14041:586214192:1584765234",
         "14914:3642996429:2265605059",
         "15302:593717490:1596805804",
@@ -219,7 +359,9 @@
         "27287:87318814:2441721922",
         "27358:2360490549:807477493",
         "27415:841512969:919476407",
-        "27452:2394008918:4018260022"
+        "27452:2394008918:4018260022",
+        "31690:1054615537:3022671093",
+        "31639:1240300362:1213693848"
       ],
       "rcSeedSource": "22661:3736994915:1716243838",
       "rcUpdateSource": "27116:2616231906:1310401816"
@@ -240,19 +382,26 @@
       "className": "LocalScript",
       "source": "src/StarterGui/BattleStartGui/BattleStartController.client.luau",
       "previousSources": [
-        "2721:557398543:325497867"
+        "2721:557398543:325497867",
+        "13311:2904582213:1947775517"
       ]
     },
     {
       "path": "StarterGui/GameUI/HUD",
       "className": "LocalScript",
-      "source": "src/StarterGui/GameUI/HUD.client.luau"
+      "source": "src/StarterGui/GameUI/HUD.client.luau",
+      "previousSources": [
+        "35228:3505082512:2287444745",
+        "33297:870666115:1466664458"
+      ]
     },
     {
       "path": "StarterGui/LobbyUI/LobbyController",
       "className": "LocalScript",
       "source": "src/StarterGui/LobbyUI/LobbyController.client.luau",
       "previousSources": [
+        "74380:1548740678:1237635457",
+        "73155:1885268315:2030129162",
         "52877:1859598043:4067372096",
         "58947:3686098213:3849329741",
         "59778:216709668:45964988",
@@ -270,11 +419,13 @@
       "source": "src/StarterGui/UnitInfoGui/UnitInfoController.client.luau",
       "className": "LocalScript",
       "previousSources": [
+        "40047:2471876004:643734452",
         "28876:1047944234:1614102497",
         "30468:1054650338:2602272586",
         "34317:2571556531:1514584961",
         "36325:1937862062:339724935",
-        "38468:3576309209:1197354764"
+        "38468:3576309209:1197354764",
+        "39521:1811070584:3549333489"
       ]
     },
     {
@@ -296,7 +447,10 @@
       "path": "ServerScriptService/SummonTransaction",
       "source": "src/ServerScriptService/ServerSource/Server/SummonTransaction.lua",
       "className": "ModuleScript",
-      "create": true
+      "create": true,
+      "previousSources": [
+        "2679:208212243:2047300635"
+      ]
     },
     {
       "path": "ServerScriptService/DeckProfileStore",
@@ -310,7 +464,8 @@
       "className": "ModuleScript",
       "create": true,
       "previousSources": [
-        "13597:3560484531:2854150445"
+        "13597:3560484531:2854150445",
+        "52734:110102893:1826242914"
       ]
     }
   ],

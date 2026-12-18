@@ -22,6 +22,7 @@ local function getOrMake(parent, cls, name)
     return obj
 end
 local RE_Place = getOrMake(Remotes, "RemoteEvent", "PlaceUnit")
+local ProgressionEvents = require(script.Parent:WaitForChild("ProgressionEvents"))
 local RE_PlaceLegacy = getOrMake(Remotes, "RemoteEvent", "PlaceTower")
 local RE_PlacementResult = getOrMake(Remotes, "RemoteEvent", "PlacementResult")
 local RE_UnitSkillVFX = getOrMake(Remotes, "RemoteEvent", "UnitSkillVFX")
@@ -50,53 +51,119 @@ local function addYen(p, n)   local y = getYen(p); if y then y.Value += n; RE_Ca
 local function spendYen(p, n) local y = getYen(p); if y and y.Value >= n then y.Value -= n; RE_Cash:FireClient(p, y.Value); return true end return false end
 
 ------------------------------------------------------------------------
--- ENEMY VALIDATOR & FINDERS (Tuyet doi khong target nguoi choi hay tower)
+-- ENEMY VALIDATOR & SHARED PER-FRAME SNAPSHOT (Eliminates O(Towers * Enemies) C-boundary scans)
 ------------------------------------------------------------------------
+local _snapshotDirty = true
+local _snapshotMatchId = nil
+local _enemySnapshot = {}
+
+RunService.Heartbeat:Connect(function()
+    _snapshotDirty = true
+end)
+
 local function isEnemy(model)
     local matchId = workspace:GetAttribute("DeckMatchId")
-    if not matchId or model.Parent ~= EnemyFolder or not model:IsA("Model") or model:GetAttribute("DeckMatchId") ~= matchId then
+    if not matchId or not model or model.Parent ~= EnemyFolder or not model:IsA("Model") or model:GetAttribute("DeckMatchId") ~= matchId then
         return false
     end
     local humanoid = model:FindFirstChildOfClass("Humanoid")
-    return humanoid and humanoid.Health > 0 and model.PrimaryPart ~= nil
+    return humanoid ~= nil and humanoid.Health > 0 and model.PrimaryPart ~= nil
+end
+
+local function getEnemySnapshot()
+    local matchId = workspace:GetAttribute("DeckMatchId")
+    if not matchId then
+        if #_enemySnapshot > 0 then table.clear(_enemySnapshot) end
+        return _enemySnapshot
+    end
+    if not _snapshotDirty and _snapshotMatchId == matchId then
+        return _enemySnapshot
+    end
+    _snapshotDirty = false
+    _snapshotMatchId = matchId
+    local count = 0
+    for _, enemy in ipairs(EnemyFolder:GetChildren()) do
+        if enemy:IsA("Model") and enemy:GetAttribute("DeckMatchId") == matchId then
+            local pp = enemy.PrimaryPart
+            local hum = pp and enemy:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                count += 1
+                local slot = _enemySnapshot[count]
+                if slot then
+                    slot.model = enemy
+                    slot.pp = pp
+                    slot.hum = hum
+                else
+                    _enemySnapshot[count] = { model = enemy, pp = pp, hum = hum }
+                end
+            end
+        end
+    end
+    for i = #_enemySnapshot, count + 1, -1 do
+        _enemySnapshot[i] = nil
+    end
+    return _enemySnapshot
 end
 
 local function findInRadius(pos, radius)
     local found = {}
-    for _, enemy in ipairs(EnemyFolder:GetChildren()) do
-        if isEnemy(enemy) and (enemy.PrimaryPart.Position - pos).Magnitude <= radius then
-            table.insert(found, enemy)
+    local radiusSq = radius * radius
+    for _, entry in ipairs(getEnemySnapshot()) do
+        if entry.hum.Health > 0 and entry.model.Parent == EnemyFolder and entry.pp.Parent then
+            local d = entry.pp.Position - pos
+            if (d.X * d.X + d.Y * d.Y + d.Z * d.Z) <= radiusSq then
+                table.insert(found, entry.model)
+            end
         end
     end
     return found
 end
 
-local function dealDamage(enemy, dmg)
+local function applyDamage(humanoid, damage, tower)
+    local before = humanoid.Health
+    humanoid:TakeDamage(damage)
+    ProgressionEvents.damage(tower, math.max(0, before - humanoid.Health))
+end
+
+local function dealDamage(enemy, dmg, tower)
     if not isEnemy(enemy) then return end
     local h = enemy:FindFirstChildOfClass("Humanoid")
-    if h and h.Health > 0 then h:TakeDamage(dmg) end
+    if h and h.Health > 0 then applyDamage(h, dmg, tower) end
 end
 
 ------------------------------------------------------------------------
--- R15 ANIMATIONS (TweenService Motor6D)
+-- R15 / R6 ANIMATIONS (O(1) Motor6D Cache + Tween Lifecycle Cleanup)
 ------------------------------------------------------------------------
-local function getMotor(model, name)
+local motorCache = setmetatable({}, { __mode = "k" })
+local activeJointTweens = setmetatable({}, { __mode = "k" })
+
+local function buildMotorMap(model)
+    local map = {}
     for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("Motor6D") and d.Name == name then return d end
+        if d:IsA("Motor6D") then
+            map[d.Name] = d
+            if not d:GetAttribute("BaseC0") then
+                d:SetAttribute("BaseC0", d.C0)
+            end
+        end
     end
+    motorCache[model] = map
+    return map
+end
+
+local function getMotor(model, name)
+    local map = motorCache[model]
+    if not map then map = buildMotorMap(model) end
+    local m = map[name]
+    if m and m.Parent then return m end
+    return nil
 end
 
 local skillBusy = setmetatable({}, { __mode = "k" })
 local swingBusy = setmetatable({}, { __mode = "k" })
 
 local function saveOriginalC0(towerModel)
-    for _, d in ipairs(towerModel:GetDescendants()) do
-        if d:IsA("Motor6D") then
-            if not d:GetAttribute("BaseC0") then
-                d:SetAttribute("BaseC0", d.C0)
-            end
-        end
-    end
+    buildMotorMap(towerModel)
 end
 
 local function getBaseC0(motor)
@@ -119,15 +186,26 @@ local function tweenNumber(duration, style, dir, onStep)
 end
 
 local function tweenJoint(joint, cf, t, style, dir)
-    if joint and cf then
+    if joint and joint.Parent and cf then
+        local prev = activeJointTweens[joint]
+        if prev then
+            activeJointTweens[joint] = nil
+            prev:Cancel()
+            prev:Destroy()
+        end
         local dur = (type(t) == "number" and t > 0) and t or 0.3
-        TweenService:Create(joint, TweenInfo.new(dur, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), { C0 = cf }):Play()
+        local tw = TweenService:Create(joint, TweenInfo.new(dur, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), { C0 = cf })
+        activeJointTweens[joint] = tw
+        tw.Completed:Once(function()
+            if activeJointTweens[joint] == tw then activeJointTweens[joint] = nil end
+            tw:Destroy()
+        end)
+        tw:Play()
     end
 end
 
 local function playAttackSwing(model)
     local rs  = getMotor(model, "RightShoulder")
-    local ls  = getMotor(model, "LeftShoulder")
     local wst = getMotor(model, "Waist")
     if not rs or skillBusy[model] then return end
 
@@ -140,21 +218,19 @@ local function playAttackSwing(model)
     local SWING_UP = origRS * CFrame.Angles(-math.rad(100), 0, math.rad(30))
     local SWING_DN = origRS * CFrame.Angles(math.rad(40),   0, -math.rad(10))
 
-    local t1 = TweenService:Create(rs, TweenInfo.new(0.12, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { C0 = SWING_UP })
-    local t2 = TweenService:Create(rs, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In),  { C0 = SWING_DN })
-    local t3 = TweenService:Create(rs, TweenInfo.new(0.2,  Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { C0 = origRS })
-
-    local t1w, t3w
-    if wst then
-        t1w = TweenService:Create(wst, TweenInfo.new(0.12, Enum.EasingStyle.Quint), { C0 = origWST * CFrame.Angles(0, math.rad(25), 0) })
-        t3w = TweenService:Create(wst, TweenInfo.new(0.25, Enum.EasingStyle.Bounce), { C0 = origWST })
+    tweenJoint(rs, SWING_UP, 0.12, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    if wst and origWST then
+        tweenJoint(wst, origWST * CFrame.Angles(0, math.rad(25), 0), 0.12, Enum.EasingStyle.Quint)
     end
-
-    t1:Play(); if t1w then t1w:Play() end
-    t1.Completed:Connect(function()
-        t2:Play()
-        t2.Completed:Connect(function()
-            t3:Play(); if t3w then t3w:Play() end
+    task.delay(0.12, function()
+        if not model.Parent or skillBusy[model] then return end
+        tweenJoint(rs, SWING_DN, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        task.delay(0.18, function()
+            if not model.Parent or skillBusy[model] then return end
+            tweenJoint(rs, origRS, 0.20, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
+            if wst and origWST then
+                tweenJoint(wst, origWST, 0.25, Enum.EasingStyle.Bounce)
+            end
         end)
     end)
 end
@@ -316,6 +392,7 @@ local function spawnVFX(vfxName, pos, dir, fallbackColor, debrisTime)
     local template = VFX:FindFirstChild(vfxName)
     if template then
         local clone = template:Clone()
+        clone:SetAttribute("DeckRuntimeVFX", true)
         clone.Parent = VFXFolder
 
         local vfxCFrame
@@ -385,6 +462,7 @@ local function spawnVFX(vfxName, pos, dir, fallbackColor, debrisTime)
     sphere.Material     = Enum.Material.Neon
     sphere.Color        = fallbackColor
     sphere.Transparency = 0.1
+    sphere:SetAttribute("DeckRuntimeVFX", true)
     sphere.Parent       = VFXFolder
 
     local pl = Instance.new("PointLight", sphere)
@@ -412,6 +490,7 @@ local function spawnVFX(vfxName, pos, dir, fallbackColor, debrisTime)
     ring.Material   = Enum.Material.Neon
     ring.Color      = fallbackColor
     ring.Transparency = 0.2
+    ring:SetAttribute("DeckRuntimeVFX", true)
     ring.Parent     = VFXFolder
     TweenService:Create(ring,
         TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
@@ -437,7 +516,6 @@ local function doIceSkill(towerModel, towerRoot, target, stats)
         flatDir = towerRoot.CFrame.LookVector
     end
 
-    showSkillLabel(towerModel, stats.skillName, Color3.fromRGB(80, 200, 255))
 
     task.spawn(playIceSkill, towerModel, function()
         if towerModel.Parent ~= TowerFolder or towerModel:GetAttribute("DeckMatchId") ~= workspace:GetAttribute("DeckMatchId") then return end
@@ -454,7 +532,7 @@ local function doIceSkill(towerModel, towerRoot, target, stats)
 
         for _, enemy in ipairs(findInRadius(tPos, stats.skillAoE)) do
             if isEnemy(enemy) then
-                dealDamage(enemy, stats.skillDamage)
+                dealDamage(enemy, stats.skillDamage, towerModel)
                 enemy:SetAttribute("SlowFactor", stats.skillSlow)
                 enemy:SetAttribute("SlowUntil", os.clock() + 3)
             end
@@ -476,7 +554,6 @@ local function doCrimsonSkill(towerModel, towerRoot, target, stats)
         flatDir = towerRoot.CFrame.LookVector
     end
 
-    showSkillLabel(towerModel, stats.skillName, Color3.fromRGB(200, 50, 255))
 
     task.spawn(playCrimsonSkill, towerModel, function()
         if towerModel.Parent ~= TowerFolder or towerModel:GetAttribute("DeckMatchId") ~= workspace:GetAttribute("DeckMatchId") then return end
@@ -493,7 +570,7 @@ local function doCrimsonSkill(towerModel, towerRoot, target, stats)
 
         for _, enemy in ipairs(findInRadius(tPos, stats.skillAoE)) do
             if isEnemy(enemy) then
-                dealDamage(enemy, math.floor(stats.damage * stats.skillMult))
+                dealDamage(enemy, math.floor(stats.damage * stats.skillMult), towerModel)
             end
         end
     end)
@@ -528,18 +605,24 @@ end
 
 local function findTargetByMode(pos, range, mode)
     local best, bestScore
-    for _, enemy in ipairs(EnemyFolder:GetChildren()) do
-        if isEnemy(enemy) then
-            local distance = (enemy.PrimaryPart.Position - pos).Magnitude
-            if distance <= range then
-                local score = -distance
+    local rangeSq = range * range
+    for _, entry in ipairs(getEnemySnapshot()) do
+        if entry.hum.Health > 0 and entry.model.Parent == EnemyFolder and entry.pp.Parent then
+            local diff = entry.pp.Position - pos
+            local distSq = diff.X * diff.X + diff.Y * diff.Y + diff.Z * diff.Z
+            if distSq <= rangeSq then
+                local score
                 if mode == "Strongest" then
-                    score = enemy:FindFirstChildOfClass("Humanoid").Health
+                    score = entry.hum.Health
                 elseif mode == "First" or mode == "Last" then
-                    local _, progress = EnemyMover.GetProgress(enemy)
+                    local _, progress = EnemyMover.GetProgress(entry.model)
                     score = if mode == "First" then progress else -progress
+                else
+                    score = -math.sqrt(distSq)
                 end
-                if not bestScore or score > bestScore then best, bestScore = enemy, score end
+                if not bestScore or score > bestScore then
+                    best, bestScore = entry.model, score
+                end
             end
         end
     end
@@ -562,23 +645,26 @@ local skillPoses = {
 
 local function sweepPurple(tower, matchId, frame, range, width, damage, launchAt, impactAt, fusionDistance)
     local hit = {}
-    local previous = 0
+    local halfWidth = width / 2
+    local span = math.max(impactAt - launchAt, 1e-3)
     while tower.Parent == TowerFolder and workspace:GetAttribute("DeckMatchId") == matchId
         and workspace:GetAttribute("GamePhase") == "WaveActive" do
-        local progress = math.clamp((workspace:GetServerTimeNow() - launchAt) / (impactAt - launchAt), 0, 1)
+        local progress = math.clamp((workspace:GetServerTimeNow() - launchAt) / span, 0, 1)
         local front = fusionDistance + (range - fusionDistance) * progress
-        for _, enemy in ipairs(EnemyFolder:GetChildren()) do
-            if not hit[enemy] and isEnemy(enemy) and enemy:GetAttribute("DeckMatchId") == matchId then
-                local point = frame:PointToObjectSpace(enemy.PrimaryPart.Position)
+        for _, entry in ipairs(getEnemySnapshot()) do
+            local enemy = entry.model
+            if not hit[enemy] and entry.hum.Health > 0 and enemy.Parent == EnemyFolder and entry.pp.Parent then
+                local point = frame:PointToObjectSpace(entry.pp.Position)
                 local along = -point.Z
-                if along >= previous and along <= front and math.abs(point.X) <= width / 2 then
+                -- Check [0, front] so oncoming enemies walking toward Broly/Gojo never tunnel past the wavefront
+                -- while never hitting behind the tower or outside [0, range] x [-width/2, +width/2]; hit[enemy] prevents double hits.
+                if along >= 0 and along <= front and math.abs(point.X) <= halfWidth then
                     hit[enemy] = true
-                    dealDamage(enemy, damage)
+                    applyDamage(entry.hum, damage, tower)
                 end
             end
         end
         if progress >= 1 then return end
-        previous = front
         RunService.Heartbeat:Wait()
     end
 end
@@ -593,7 +679,7 @@ local function startCombatLoop(towerModel, unitName)
     local lastAttack = -math.huge
     local lastSkill = -math.huge
     local SKILL_CD   = 5
-    local nextScan = 0
+    local nextScan = os.clock() + math.random() * 0.08
     local purpleLockUntil = 0
     local indicatorTarget
     if unitName ~= "Gojo" then
@@ -671,14 +757,15 @@ local function startCombatLoop(towerModel, unitName)
                 if not joint then return end
                 local groundRay = RaycastParams.new()
                 groundRay.RespectCanCollide = true
-                groundRay.FilterDescendantsInstances = {TowerFolder, EnemyFolder, VFXFolder, workspace.Waypoints}
-                local ground = workspace:Raycast(targetPosition + Vector3.yAxis * 8, -Vector3.yAxis * 22, groundRay)
-                if not ground then
-                    pose(right, nil, 0.2)
-                    pose(left, nil, 0.2)
-                    return
+                local leapExclude = {TowerFolder, EnemyFolder, VFXFolder}
+                local wpFolder = workspace:FindFirstChild("Waypoints")
+                if wpFolder then table.insert(leapExclude, wpFolder) end
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr.Character then table.insert(leapExclude, plr.Character) end
                 end
-                local center = ground.Position
+                groundRay.FilterDescendantsInstances = leapExclude
+                local ground = workspace:Raycast(targetPosition + Vector3.yAxis * 12, -Vector3.yAxis * 34, groundRay)
+                local center = if ground then ground.Position else Vector3.new(targetPosition.X, towerModel:GetPivot().Position.Y, targetPosition.Z)
                 local rest = getBaseC0(joint)
                 local landingRoot = center + Vector3.yAxis * (towerRoot.Position.Y - towerModel:GetPivot().Position.Y - 0.72)
                 local offset = frame:VectorToObjectSpace(landingRoot - origin)
@@ -725,14 +812,17 @@ local function startCombatLoop(towerModel, unitName)
                         if struck and tickIndex < stats.damageTicks
                             and workspace:GetServerTimeNow() >= impactTime + (tickIndex + 1) * stats.damageInterval then
                             tickIndex += 1
-                            local damage = math.floor(curDmg * tickIndex / stats.damageTicks)
-                                - math.floor(curDmg * (tickIndex - 1) / stats.damageTicks)
+                            local liveDmg = towerModel:GetAttribute("Damage") or curDmg
+                            local damage = math.floor(liveDmg * tickIndex / stats.damageTicks)
+                                - math.floor(liveDmg * (tickIndex - 1) / stats.damageTicks)
                             if tickIndex == stats.damageTicks then returnStart = age end
-                            for _, enemy in EnemyFolder:GetChildren() do
-                                if isEnemy(enemy) and enemy:GetAttribute("DeckMatchId") == matchId then
-                                    local difference = enemy.PrimaryPart.Position - center
-                                    if Vector3.new(difference.X, 0, difference.Z).Magnitude <= stats.skillAoE then
-                                        dealDamage(enemy, damage)
+                            local aoeSq = stats.skillAoE * stats.skillAoE
+                            for _, entry in ipairs(getEnemySnapshot()) do
+                                if entry.hum.Health > 0 and entry.model.Parent == EnemyFolder and entry.pp.Parent then
+                                    local dx = entry.pp.Position.X - center.X
+                                    local dz = entry.pp.Position.Z - center.Z
+                                    if (dx * dx + dz * dz) <= aoeSq then
+                                        applyDamage(entry.hum, damage, towerModel)
                                     end
                                 end
                             end
@@ -756,12 +846,14 @@ local function startCombatLoop(towerModel, unitName)
             end)
             task.delay(stats.castDelay, function()
                 if valid() then
+                    local liveDmg = towerModel:GetAttribute("Damage") or curDmg
+                    local liveRange = towerModel:GetAttribute("Range") or curRange
                     if stats.travel then
-                        sweepPurple(towerModel, matchId, frame, curRange, stats.lineWidth, curDmg,
+                        sweepPurple(towerModel, matchId, frame, liveRange, stats.lineWidth, liveDmg,
                             launchAt, launchAt + stats.travel, 0)
                     else
                         for _, enemy in ipairs(findInRadius(targetPosition, stats.skillAoE)) do
-                            if enemy:GetAttribute("DeckMatchId") == matchId then dealDamage(enemy, curDmg) end
+                            if enemy:GetAttribute("DeckMatchId") == matchId then dealDamage(enemy, liveDmg, towerModel) end
                         end
                     end
                 end
@@ -839,7 +931,7 @@ local function startCombatLoop(towerModel, unitName)
                         or workspace:GetAttribute("GamePhase") ~= "WaveActive" then return end
                     if not areaReady then
                         if isEnemy(target) and target:GetAttribute("DeckMatchId") == matchId then
-                            dealDamage(target, curDmg)
+                            dealDamage(target, curDmg, towerModel)
                         end
                         return
                     end
@@ -849,7 +941,7 @@ local function startCombatLoop(towerModel, unitName)
                     for _, enemy in ipairs(EnemyFolder:GetChildren()) do
                         if isEnemy(enemy) and enemy:GetAttribute("DeckMatchId") == matchId
                             and (enemy.PrimaryPart.Position - targetPosition).Magnitude <= stats.skillAoE then
-                            dealDamage(enemy, stats.skillDamage)
+                            dealDamage(enemy, stats.skillDamage, towerModel)
                         end
                     end
                 end)
@@ -874,7 +966,7 @@ local function startCombatLoop(towerModel, unitName)
             if flatDir.Magnitude > 0.1 then
                 towerRoot.CFrame = CFrame.lookAt(origin, origin + flatDir.Unit)
             end
-            dealDamage(target, curDmg)
+            dealDamage(target, curDmg, towerModel)
             task.spawn(playAttackSwing, towerModel)
         end
     end)
@@ -977,6 +1069,7 @@ local function tryPlaceTower(player, unitName, placeCFrame)
             tostring(clone:GetAttribute("Owner")), clone:GetAttribute("UnitType"), clone:GetAttribute("DeckMatchId"), yen.Value))
     end
     task.spawn(startCombatLoop, clone, unitName)
+    ProgressionEvents.record(player, "unitPlaced", unitName)
     return "Placed"
 end
 
@@ -1028,7 +1121,7 @@ RE_Upgrade.OnServerEvent:Connect(function(player, towerModel)
     if typeof(towerModel) ~= "Instance" or not towerModel:IsA("Model") or towerModel.Parent ~= TowerFolder then return end
     local unitName = towerModel:GetAttribute("UnitType") or "IceHero"
     local function respond(result, cost, balance)
-        if unitName == "Gojo" then RE_Upgrade:FireClient(player, towerModel, result, cost, balance) end
+        RE_Upgrade:FireClient(player, towerModel, result, cost, balance)
     end
     if not mayAct(player, "Upgrade", 0.2) then respond("Unavailable"); return end
     if towerModel:GetAttribute("Owner") ~= player.UserId or towerModel:GetAttribute("DeckMatchId") ~= workspace:GetAttribute("DeckMatchId") then respond("NotOwner"); return end
@@ -1055,6 +1148,7 @@ RE_Upgrade.OnServerEvent:Connect(function(player, towerModel)
     if stats and stats.role == "Farm" then
         towerModel:SetAttribute("InvestedCash", invested + cost)
         towerModel:SetAttribute("Level", newLvl)
+        ProgressionEvents.record(player, "unitUpgraded")
         return
     end
 
@@ -1071,6 +1165,7 @@ RE_Upgrade.OnServerEvent:Connect(function(player, towerModel)
         showSkillLabel(towerModel, "HOLLOW PURPLE UNLOCKED!", Color3.fromRGB(206, 143, 255))
     end
     towerModel:SetAttribute("Level", newLvl)
+    ProgressionEvents.record(player, "unitUpgraded")
     respond("OK")
 
     print(string.format("[TowerServer] %s upgraded %s to Lv.%d (-%d¥)", player.Name, unitName, newLvl, cost))

@@ -67,6 +67,8 @@ Kho hồ sơ chính thức dự kiến là `OriginalData1`, sau khi xác minh t�
 
 ## Rà soát tài nguyên nhập
 
+- Khi tích hợp VFX người dùng cung cấp, kiểm tra toàn bộ cấu trúc gồm Model cha, Model con, Instance cùng cấp và tham chiếu phụ thuộc. Giữ hình dạng, kích thước, màu, mật độ và trình tự phát theo cấu hình gốc. Chỉ loại bỏ hoặc thay đổi thành phần được người dùng yêu cầu rõ ràng. Nghiệm thu cả Combat và hình ảnh trong trận.
+
 - Trước khi dùng Model, Unit hoặc VFX từ Toolbox hoặc Creator Store, chọn bản nhập và chạy `tools/studio-security-scan.luau` trong Edit Mode. Rà soát toàn bộ Script, LocalScript và ModuleScript lồng nhau, kể cả script đang tắt, trước khi Play Test.
 - Loại bỏ script không cần thiết khỏi template chỉ chứa Model hoặc VFX. Không tải hoặc chạy mã bên ngoài chưa được rà soát.
 - Sau khi xử lý mã độc, quét lại bản RC đã lưu và quét sau đồng bộ. Giữ nguyên RBXL gốc.

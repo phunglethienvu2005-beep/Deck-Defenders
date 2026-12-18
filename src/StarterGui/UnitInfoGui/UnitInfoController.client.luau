@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local UnitLoadout = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("UnitLoadout"))
 local AttackRangeIndicator = require(ReplicatedStorage.Modules:WaitForChild("AttackRangeIndicator"))
+local Theme = require(ReplicatedStorage.Modules:WaitForChild("BattleUITheme"))
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -39,49 +40,53 @@ end
 ------------------------------------------------------------------------
 local screenGui = script.Parent :: ScreenGui
 screenGui.ResetOnSpawn = false
-screenGui.DisplayOrder = 10
+screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+screenGui.DisplayOrder = 25
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
 mainFrame.Size = UDim2.new(0, 520, 0, 290)
--- Corner position: Bottom-left above the hotbar
-mainFrame.Position = UDim2.new(0, 25, 1, -115)
+-- Corner position: Bottom-left above the hotbar + Yen HUD
+mainFrame.Position = UDim2.new(0, 25, 1, -148)
 mainFrame.AnchorPoint = Vector2.new(0, 1)
-mainFrame.BackgroundColor3 = Color3.fromRGB(14, 17, 24)
-mainFrame.BorderSizePixel = 0
 mainFrame.Visible = false
 mainFrame.Parent = screenGui
 
-local corner = Instance.new("UICorner", mainFrame)
-corner.CornerRadius = UDim.new(0, 12)
+local compactScale = Instance.new("UIScale")
+compactScale.Parent = mainFrame
+local function fitUpgradePanel()
+    local viewport = screenGui.AbsoluteSize
+    if viewport.X <= 0 or viewport.Y <= 0 then return end
+    local compact = viewport.X < 760 or viewport.Y < 500
+    local leftPad = if compact then 12 else 22
+    local rightPad = 14
+    local topSafe = if compact then 74 else 88
+    local bottomSafe = if compact then 134 else 148
+    local availW = math.max(220, viewport.X - leftPad - rightPad)
+    local availH = math.max(150, viewport.Y - topSafe - bottomSafe)
+    local scale = math.clamp(math.min(availW / 605, availH / 316), 0.36, 1)
+    compactScale.Scale = scale
+    mainFrame.Position = UDim2.new(0, leftPad, 1, -bottomSafe)
+    screenGui.DisplayOrder = 25
+end
+screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitUpgradePanel)
+fitUpgradePanel()
 
-local stroke = Instance.new("UIStroke", mainFrame)
-stroke.Color = Color3.fromRGB(28, 45, 68)
-stroke.Thickness = 2.5
-stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+local stroke = Theme.stylePanel(mainFrame, Theme.Colors.Purple, 14)
 
--- Top Bar: Global XP Label
+-- Hide non-existent Global XP label (keep instance for compatibility)
 local xpLabel = Instance.new("TextLabel")
 xpLabel.Name = "GlobalXpLabel"
-xpLabel.Size = UDim2.new(0, 180, 0, 18)
-xpLabel.Position = UDim2.new(0.5, 0, 0, -18)
-xpLabel.AnchorPoint = Vector2.new(0.5, 1)
-xpLabel.BackgroundTransparency = 1
-xpLabel.Font = Enum.Font.GothamBold
-xpLabel.TextSize = 13
-xpLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-xpLabel.Text = "0/100 Global XP"
+xpLabel.Visible = false
 xpLabel.Parent = mainFrame
-local xpStroke = Instance.new("UIStroke", xpLabel)
-xpStroke.Thickness = 2
-xpStroke.Color = Color3.fromRGB(0, 0, 0)
 
 -- Top Right: Flaming Red Close Button
 local closeBtn = Instance.new("TextButton")
 closeBtn.Name = "CloseBtn"
 closeBtn.Size = UDim2.new(0, 36, 0, 36)
-closeBtn.Position = UDim2.new(1, -8, 0, -8)
+closeBtn.Position = UDim2.new(1, -6, 0, -4)
 closeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+closeBtn.ZIndex = 20
 closeBtn.BackgroundColor3 = Color3.fromRGB(240, 50, 80)
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 18
@@ -251,17 +256,19 @@ local function createStatCard(yPos, bgColor, strokeColor, iconAsset, title, titl
 
     local valueLbl = Instance.new("TextLabel", card)
     valueLbl.Name = "ValueLabel"
-    valueLbl.Size = UDim2.new(1, -112, 1, 0)
+    valueLbl.Size = UDim2.new(1, -76, 1, 0)
     valueLbl.Position = UDim2.new(0, 68, 0, 0)
     valueLbl.BackgroundTransparency = 1
     valueLbl.Font = Enum.Font.GothamBold
     valueLbl.TextSize = 13
+    valueLbl.TextTruncate = Enum.TextTruncate.AtEnd
     valueLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     valueLbl.TextXAlignment = Enum.TextXAlignment.Left
     valueLbl.RichText = true
     valueLbl.Text = "30 <font color='#55ff77'>→ 45</font>"
 
     local tierBadge = Instance.new("Frame", card)
+    tierBadge.Visible = false
     tierBadge.Size = UDim2.new(0, 34, 0, 18)
     tierBadge.Position = UDim2.new(1, -38, 0.5, -9)
     tierBadge.BackgroundColor3 = tierBgColor
@@ -278,16 +285,17 @@ local function createStatCard(yPos, bgColor, strokeColor, iconAsset, title, titl
     return valueLbl
 end
 
-local dmgValueLabel = createStatCard(0, Color3.fromRGB(45, 18, 22), Color3.fromRGB(160, 40, 50), "rbxassetid://6031094678", "DMG", Color3.fromRGB(255, 70, 85), "SS", Color3.fromRGB(35, 75, 160))
-local spaValueLabel = createStatCard(36, Color3.fromRGB(15, 32, 48), Color3.fromRGB(30, 100, 150), "rbxassetid://6031265976", "SPA", Color3.fromRGB(50, 200, 255), "SS", Color3.fromRGB(35, 75, 160))
-local rngValueLabel = createStatCard(72, Color3.fromRGB(45, 36, 15), Color3.fromRGB(160, 120, 25), "rbxassetid://6031260884", "RNG", Color3.fromRGB(255, 205, 50), "SSS", Color3.fromRGB(140, 45, 160))
-local farmValueLabel = createStatCard(0, Color3.fromRGB(45, 36, 15), Color3.fromRGB(160, 120, 25), "", "FARM", Color3.fromRGB(255, 205, 50), "¥", Color3.fromRGB(90, 65, 20))
+local dmgValueLabel = createStatCard(0, Theme.Colors.BgCard, Theme.Colors.Red, "rbxassetid://6031094678", "DMG", Theme.Colors.Red, "", Theme.Colors.BgPanel)
+local spaValueLabel = createStatCard(38, Theme.Colors.BgCard, Theme.Colors.Cyan, "rbxassetid://6031265976", "SPA", Theme.Colors.Cyan, "", Theme.Colors.BgPanel)
+local rngValueLabel = createStatCard(76, Theme.Colors.BgCard, Theme.Colors.Gold, "rbxassetid://6031260884", "RNG", Theme.Colors.Gold, "", Theme.Colors.BgPanel)
+local farmValueLabel = createStatCard(0, Theme.Colors.BgCard, Theme.Colors.Gold, "", "FARM", Theme.Colors.Gold, "", Theme.Colors.BgPanel)
 farmValueLabel.Parent.Visible = false
 
--- Row 4: Crit Card
+-- Hide non-existent Crit Card (keep instances so no references break)
 local critCard = Instance.new("Frame", statsArea)
+critCard.Visible = false
 critCard.Size = UDim2.new(1, 0, 0, 26)
-critCard.Position = UDim2.new(0, 0, 0, 108)
+critCard.Position = UDim2.new(0, 0, 0, 114)
 critCard.BackgroundColor3 = Color3.fromRGB(16, 24, 38)
 critCard.BorderSizePixel = 0
 Instance.new("UICorner", critCard).CornerRadius = UDim.new(0, 6)
@@ -407,13 +415,14 @@ local function createActionButton(name, pos, size, bgColor, strokeColor, hotkey,
     subLbl.TextXAlignment = Enum.TextXAlignment.Center
     subLbl.Text = subText
 
+    Theme.bindButtonAnim(btn, 1.04, 0.94)
     return btn, tLbl, subLbl
 end
 
-local priorityBtn, prioTitle, prioSub = createActionButton("PriorityBtn", UDim2.new(0, 0, 0, 0), UDim2.new(0.2, -4, 1, 0), Color3.fromRGB(60, 95, 145), Color3.fromRGB(100, 150, 215), "R", "Priority", "First")
-local sellBtn, sellTitle, sellSub = createActionButton("SellBtn", UDim2.new(0.2, 0, 0, 0), UDim2.new(0.2, -4, 1, 0), Color3.fromRGB(155, 45, 55), Color3.fromRGB(215, 80, 90), "X", "Sell", "¥5,000")
-local upgradeBtn, upgTitle, upgSub = createActionButton("UpgradeBtn", UDim2.new(0.4, 0, 0, 0), UDim2.new(0.48, -4, 1, 0), Color3.fromRGB(45, 155, 65), Color3.fromRGB(90, 220, 120), "T", "Upgrade 0/8", "¥7,500")
-local autoBtn, autoTitle, autoSub = createActionButton("AutoBtn", UDim2.new(0.88, 0, 0, 0), UDim2.new(0.12, 0, 1, 0), Color3.fromRGB(35, 40, 52), Color3.fromRGB(60, 70, 90), "Z", "Auto", "Off")
+local priorityBtn, prioTitle, prioSub = createActionButton("PriorityBtn", UDim2.new(0, 0, 0, 0), UDim2.new(0.2, -4, 1, 0), Theme.Colors.PurpleDark, Theme.Colors.Purple, "R", "Priority", "First")
+local sellBtn, sellTitle, sellSub = createActionButton("SellBtn", UDim2.new(0.2, 0, 0, 0), UDim2.new(0.2, -4, 1, 0), Theme.Colors.RedDark, Theme.Colors.Red, "X", "Sell", "¥5,000")
+local upgradeBtn, upgTitle, upgSub = createActionButton("UpgradeBtn", UDim2.new(0.4, 0, 0, 0), UDim2.new(0.48, -4, 1, 0), Theme.Colors.GreenDark, Theme.Colors.Green, "T", "Upgrade 0/8", "¥7,500")
+local autoBtn, autoTitle, autoSub = createActionButton("AutoBtn", UDim2.new(0.88, 0, 0, 0), UDim2.new(0.12, 0, 1, 0), Theme.Colors.BgCard, Theme.Colors.Border, "Z", "Auto", "Off")
 
 -- Segmented Progress Bar (8 levels)
 local progBar = Instance.new("Frame", mainFrame)
@@ -636,17 +645,21 @@ function UnitInspector.UpdateDisplay()
     local atkType = currentTower:GetAttribute("AttackType") or "Single Target"
     local skillName = currentTower:GetAttribute("SkillName") or "Glacial Burst"
 
-    -- Next stats
+    -- Next stats (always read canonical UnitLoadout formulas & minSPA across all 11 units)
     local nextDmg = math.floor(dmg * 1.38)
     local nextRange = range + 1.2
-    local nextSPA = math.max(0.4, math.floor((spa - 0.05) * 100) / 100)
-    local isGojo = unitName == "Gojo"
     local config = UnitLoadout.units[unitName]
+    local minSPA = if config and type(config.minSPA) == "number" then config.minSPA else 0.4
+    local nextSPA = math.max(minSPA, math.floor((spa - 0.05) * 100) / 100)
+    local isGojo = unitName == "Gojo"
     local farm = config and config.role == "Farm"
-    local upgCost = if isGojo or farm then UnitLoadout.upgradeCost(unitName, lvl) else getUpgradeCost(unitName, lvl)
+    local upgCost = UnitLoadout.upgradeCost(unitName, lvl) or getUpgradeCost(unitName, lvl)
 
     -- Header & Character Card
-    unitNameLabel.Text = (unitName == "IceHero" and "Ice Hero (Glacial Emperor)") or (unitName == "CrimsonHero" and "Crimson Hero (Demon Blade)") or unitName
+    unitNameLabel.Text = (unitName == "IceHero" and "Ice Hero (Glacial Emperor)")
+        or (unitName == "CrimsonHero" and "Crimson Hero (Demon Blade)")
+        or (config and config.name)
+        or unitName
     attackTypeLbl.Text = atkType
     attackTypeLbl.Text = if farm then "EPIC • GRND • FARM" else atkType
     if farm then unitNameLabel.Text = config.name end
@@ -725,9 +738,7 @@ function UnitInspector.Open(tower: Model)
     if gojoLevelConnection then gojoLevelConnection:Disconnect(); gojoLevelConnection = nil end
     currentTower = tower
     gojoUpgradeMessage = ""
-    if tower:GetAttribute("UnitType") == "Gojo" or tower:GetAttribute("Role") == "Farm" then
-        gojoLevelConnection = tower:GetAttributeChangedSignal("Level"):Connect(UnitInspector.UpdateDisplay)
-    end
+    gojoLevelConnection = tower:GetAttributeChangedSignal("Level"):Connect(UnitInspector.UpdateDisplay)
 
     -- Setup ViewportFrame with character clone inside WorldModel
     worldModel:ClearAllChildren()

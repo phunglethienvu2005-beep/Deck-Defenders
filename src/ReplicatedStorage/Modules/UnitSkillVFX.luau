@@ -393,8 +393,8 @@ end
 
 -- Full authored effects. Template geometry, colors and textures are kept intact.
 local originalEffects = {
-    Broly = {duration = 0.50, height = 0, line = true},
-    Zuki = {duration = 1.05, height = 0},
+    Broly = {duration = 0.65, height = 0, line = true},
+    Zuki = {duration = 2.4, height = 0, groundAnchor = "kengan battlegrounds mikazuchi mode unleash"},
     AllMight = {duration = 4, height = 0, groundBeams = true},
     GojoImpact = {duration = 0.30, height = 0},
     Xiao = {duration = 0.18, height = 0.10},
@@ -427,6 +427,31 @@ end
 
 local activeGojoImpact = setmetatable({}, {__mode = "k"})
 local activeDetroitSmash = setmetatable({}, {__mode = "k"})
+local activeZukiVFX = setmetatable({}, {__mode = "k"})
+
+local function bindVFXCleanup(instance, rig, allowIntermission, onDestroyed)
+    local matchId = rig and rig:GetAttribute("DeckMatchId")
+    local conns = {}
+    local function check()
+        if not instance.Parent then return end
+        local phase = workspace:GetAttribute("GamePhase")
+        local canStay = phase == "WaveActive"
+            or (allowIntermission and (phase == "WaveClear" or phase == "Intermission"))
+        local sameMatch = (matchId == nil) or (workspace:GetAttribute("DeckMatchId") == matchId)
+        if not rig or not rig:IsDescendantOf(workspace) or not canStay or not sameMatch then
+            instance:Destroy()
+        end
+    end
+    if rig then
+        table.insert(conns, rig.AncestryChanged:Connect(check))
+    end
+    table.insert(conns, workspace:GetAttributeChangedSignal("GamePhase"):Connect(check))
+    table.insert(conns, workspace:GetAttributeChangedSignal("DeckMatchId"):Connect(check))
+    instance.Destroying:Once(function()
+        for _, c in ipairs(conns) do c:Disconnect() end
+        if onDestroyed then onDestroyed() end
+    end)
+end
 
 local function configureDetroitExplosion(explosion, target)
     local bursts = {}
@@ -434,25 +459,24 @@ local function configureDetroitExplosion(explosion, target)
         if visual:IsA("ParticleEmitter") and visual.Enabled then
             visual.Enabled = false
             local authoredCount = visual:GetAttribute("EmitCount")
-            -- Some display emitters specify thousands per burst or millions per second.
-            -- Play each layer once with a per-emitter budget and keep its authored appearance.
-            local count = if type(authoredCount) == "number" and authoredCount > 0
-                then math.clamp(math.floor(authoredCount), 1, 16)
-                else math.clamp(math.ceil(visual.Rate * .10), 1, 7)
+            local count = if type(authoredCount) == "number" and authoredCount > 0 then math.floor(authoredCount) else nil
             local authoredDelay = visual:GetAttribute("EmitDelay")
-            local delay = if type(authoredDelay) == "number" then math.max(authoredDelay, 0)
-                elseif visual.Lifetime.Max >= .7 then .10 else .035
-            table.insert(bursts, {emitter = visual, count = count, delay = delay})
+            local delay = if type(authoredDelay) == "number" then math.max(authoredDelay, 0) else 0
+            local authoredDuration = visual:GetAttribute("EmitDuration")
+            local duration = if type(authoredDuration) == "number" and authoredDuration > 0
+                then authoredDuration else visual.Lifetime.Max
+            table.insert(bursts, {emitter = visual, count = count, delay = delay, duration = duration})
         end
     end
-    local impact = target * CFrame.new(0, explosion.Size.Y / 2 + .035, 0)
+    local impact = target * CFrame.new(0, explosion.Size.Y / 2 + .85, 0)
     explosion:PivotTo(impact)
     return bursts
 end
 
 local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, line)
     local library = game:GetService("ReplicatedStorage"):FindFirstChild("ImportedUnitVFX")
-    local template = library and library:FindFirstChild(kind)
+    local templateName = if kind == "AllMight" then "AllMightWindBig" elseif kind == "Zuki" then "ZukiThunderGodFull" else kind
+    local template = library and library:FindFirstChild(templateName)
     if not template or not template:IsA("Model") then
         if not missingWarnings[kind] then
             missingWarnings[kind] = true
@@ -478,6 +502,17 @@ local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, l
 
         local clone = template:Clone()
         clone.Name = kind .. "OriginalVFX"
+        if kind == "Zuki" then
+            local storm = clone:FindFirstChild("Rain and lightning")
+            local display = storm and storm:FindFirstChild("kengan battlegrounds mikazuchi mode part1")
+            local cloud = display and display:FindFirstChild("Cloud")
+            -- This cloud has no Ground endpoint. Keep its rain, lightning and attachments.
+            if cloud then
+                for _, emitter in cloud:GetChildren() do
+                    if emitter:IsA("ParticleEmitter") and emitter.Name:match("^Cloud[1-4]$") then emitter:Destroy() end
+                end
+            end
+        end
         local rotation = template:GetPivot().Rotation
         local destination = target.Position + Vector3.yAxis * style.height
         if kind == "GojoImpact" and targetRoot and targetRoot:IsDescendantOf(workspace) then
@@ -485,11 +520,30 @@ local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, l
         end
         local moveTime = travel
         local from = if travel > 0 then destination + Vector3.yAxis * style.drop else destination
+        if style.groundAnchor then
+            local anchor = clone:FindFirstChild(style.groundAnchor, true)
+            if not anchor or not anchor:IsA("BasePart") then clone:Destroy(); return end
+            local ray = RaycastParams.new()
+            ray.RespectCanCollide = true
+            local excluded = {rig}
+            for _, name in {"Towers", "Enemies", "Waypoints"} do
+                local folder = workspace:FindFirstChild(name)
+                if folder then table.insert(excluded, folder) end
+            end
+            ray.FilterDescendantsInstances = excluded
+            local hit = workspace:Raycast(target.Position + Vector3.yAxis * 4, -Vector3.yAxis * 14, ray)
+            local foot = (if hit then hit.Position else target.Position) + Vector3.yAxis * .12
+            local anchorOffset = template:GetPivot():PointToObjectSpace(anchor.Position)
+            rotation = target.Rotation
+            from = foot - rotation:VectorToWorldSpace(anchorOffset)
+        end
         if style.groundBeams then
-            -- The display asset's pivot is rotated sideways. Preserve authored local geometry.
-            local pivot = clone:GetPivot()
+            -- Orient the complete WindBig group using the original stark carrier as its reference.
+            local stark = clone:FindFirstChild("stark")
+            if not stark or not stark:IsA("BasePart") then clone:Destroy(); return end
+            local pivot = stark.CFrame
             local lowest = 0
-            for _, visual in clone:GetDescendants() do
+            for _, visual in stark:GetDescendants() do
                 if visual:IsA("Beam") and visual.Enabled then
                     for _, attachment in {visual.Attachment0, visual.Attachment1} do
                         if attachment then
@@ -498,13 +552,35 @@ local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, l
                     end
                 end
             end
-            rotation = target.Rotation
-            from = target.Position + Vector3.yAxis * -lowest
+            local aligned = CFrame.new(target.Position + Vector3.yAxis * -lowest) * target.Rotation
+                * pivot:ToObjectSpace(clone:GetPivot())
+            rotation, from = aligned.Rotation, aligned.Position
+            local orb = clone:FindFirstChild("Orb")
+            if orb and orb:IsA("MeshPart") then
+                local visibleTransparency = orb:GetAttribute("Transparency")
+                if type(visibleTransparency) == "number" then orb.Transparency = visibleTransparency end
+            end
         end
         if style.line and line then
-            from = (line.frame * CFrame.new(0, 0, -1)).Position
-            destination = (line.frame * CFrame.new(0, 0, -line.range)).Position
-            rotation = line.frame.Rotation * rotation
+            local carrier = clone:FindFirstChild("electricslam", true)
+            local emitter = carrier and carrier:FindFirstChildOfClass("Attachment")
+            local right = rig:FindFirstChild("Right Arm")
+            local left = rig:FindFirstChild("Left Arm")
+            if not (emitter and right and right:IsA("BasePart") and left and left:IsA("BasePart")) then
+                clone:Destroy()
+                return
+            end
+            local rightHand = right.CFrame:PointToWorldSpace(Vector3.new(0, -right.Size.Y / 2, 0))
+            local leftHand = left.CFrame:PointToWorldSpace(Vector3.new(0, -left.Size.Y / 2, 0))
+            local direction = line.frame.LookVector
+            local muzzle = (rightHand + leftHand) / 2 + direction * .20
+            -- Preserve the authored up axis so the radial layers retain their original profile.
+            -- The carrier travels along the locked aim, independently of the emitter orientation.
+            local emission = CFrame.new(muzzle) * line.frame.Rotation * emitter.WorldCFrame.Rotation
+            local launch = emission * clone:GetPivot():ToObjectSpace(emitter.WorldCFrame):Inverse()
+            from, rotation = launch.Position, launch.Rotation
+            local along = (muzzle - line.frame.Position):Dot(direction)
+            destination = from + direction * math.max(line.range - along, 0)
             moveTime = line.travel
         end
         clone:PivotTo(CFrame.new(from) * rotation)
@@ -520,39 +596,61 @@ local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, l
             end)
         end
         clone.Parent = workspace:FindFirstChild("VFX") or workspace
+        local explosionLifetime = 0
         if bursts then
             for _, burst in ipairs(bursts) do
+                explosionLifetime = math.max(explosionLifetime, burst.delay
+                    + (if burst.count then 0 else burst.duration) + burst.emitter.Lifetime.Max)
                 task.delay(burst.delay, function()
-                    if clone.Parent then burst.emitter:Emit(burst.count) end
+                    if not clone.Parent then return end
+                    if burst.count then
+                        burst.emitter:Emit(burst.count)
+                    else
+                        burst.emitter.Enabled = true
+                        task.delay(burst.duration, function()
+                            if clone.Parent then burst.emitter.Enabled = false end
+                        end)
+                    end
                 end)
             end
         end
-        if kind == "Broly" or kind == "Zuki" or kind == "AllMight" then
-            local watcher = RunService.Heartbeat:Connect(function()
-                if not rig:IsDescendantOf(workspace) or workspace:GetAttribute("GamePhase") ~= "WaveActive" then
-                    clone:Destroy()
-                end
+        if kind == "Zuki" then
+            local prevZuki = activeZukiVFX[rig]
+            if prevZuki and prevZuki.Parent then prevZuki:Destroy() end
+            activeZukiVFX[rig] = clone
+            bindVFXCleanup(clone, rig, true, function()
+                if activeZukiVFX[rig] == clone then activeZukiVFX[rig] = nil end
             end)
-            clone.Destroying:Once(function() watcher:Disconnect() end)
-        end
-        if kind == "GojoImpact" then
+        elseif kind == "Broly" then
+            bindVFXCleanup(clone, rig, true)
+        elseif kind == "AllMight" then
+            bindVFXCleanup(clone, rig, false)
+        elseif kind == "GojoImpact" then
             local previous = activeGojoImpact[rig]
-            if previous then previous:Destroy() end
+            if previous and previous.Parent then previous:Destroy() end
             activeGojoImpact[rig] = clone
-            local watcher = RunService.Heartbeat:Connect(function()
-                if not rig:IsDescendantOf(workspace) or workspace:GetAttribute("GamePhase") ~= "WaveActive" then
-                    clone:Destroy()
-                end
-            end)
-            clone.Destroying:Once(function()
-                watcher:Disconnect()
+            bindVFXCleanup(clone, rig, false, function()
                 if activeGojoImpact[rig] == clone then activeGojoImpact[rig] = nil end
             end)
+        else
+            bindVFXCleanup(clone, rig, true)
         end
 
         local running = {}
+        local zukiTail = 0
         for _, visual in ipairs(clone:GetDescendants()) do
-            if explosion and visual:IsDescendantOf(explosion) then
+            if kind == "Zuki" then
+                -- The original display runs its enabled emitters at their authored rates.
+                if visual:IsA("ParticleEmitter") or visual:IsA("Trail") then
+                    if visual.Enabled then
+                        local lifetime = if visual:IsA("ParticleEmitter") then visual.Lifetime.Max else visual.Lifetime
+                        zukiTail = math.max(zukiTail, lifetime)
+                        table.insert(running, visual)
+                    end
+                elseif visual:IsA("Beam") or visual:IsA("Light") then
+                    table.insert(running, visual)
+                end
+            elseif explosion and visual:IsDescendantOf(explosion) then
                 if visual:IsA("Beam") or visual:IsA("Trail") or visual:IsA("Light") then
                     table.insert(running, visual)
                 end
@@ -562,7 +660,8 @@ local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, l
                     local delay = visual:GetAttribute("EmitDelay")
                     visual.Enabled = false
                     task.delay(if type(delay) == "number" then math.max(delay, 0) else 0, function()
-                        if visual:IsDescendantOf(workspace) then visual:Emit(count) end
+                        if not visual:IsDescendantOf(workspace) then return end
+                        visual:Emit(count)
                     end)
                 else
                     table.insert(running, visual)
@@ -592,7 +691,22 @@ local function playOriginal(kind, style, rig, target, untilImpact, targetRoot, l
             for _, visual in ipairs(running) do visual.Enabled = false end
         end)
         local tail = template:GetAttribute("TailSeconds") or 0
-        task.delay(stopAfter + tail + 0.5, function() clone:Destroy() end)
+        local cleanupAfter = math.max(stopAfter + math.max(tail, zukiTail), explosionLifetime)
+        if kind == "Broly" then
+            -- Keep both the moving carrier and the last authored particles alive.
+            cleanupAfter = math.max(cleanupAfter, moveTime)
+            for _, visual in ipairs(clone:GetDescendants()) do
+                if visual:IsA("ParticleEmitter") then
+                    local count = visual:GetAttribute("EmitCount")
+                    local delay = visual:GetAttribute("EmitDelay")
+                    local lastEmission = if type(count) == "number" and count > 0
+                        then (if type(delay) == "number" then math.max(delay, 0) else 0)
+                        else stopAfter
+                    cleanupAfter = math.max(cleanupAfter, lastEmission + visual.Lifetime.Max)
+                end
+            end
+        end
+        task.delay(cleanupAfter + 0.5, function() clone:Destroy() end)
     end)
 end
 
@@ -710,6 +824,7 @@ function VFX.playSkill(kind, rig, target, options)
     local effects = Instance.new("Folder")
     effects.Name = kind == "Xiao" and "XiaoWindVFX" or (kind .. "SkillVFX")
     effects.Parent = workspace:FindFirstChild("VFX") or workspace
+    bindVFXCleanup(effects, rig, true)
     local shoulder = rig:FindFirstChild("Right Shoulder", true)
     local joint = rig:FindFirstChild("RootJoint", true)
     local shoulderBase = shoulder and shoulder.C0
