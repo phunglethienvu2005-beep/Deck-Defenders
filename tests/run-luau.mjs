@@ -78,7 +78,7 @@ try {
         wrap('PlacementRules', 'src/ReplicatedStorage/Modules/PlacementRules.luau'),
         source('tests/HeroPlacement.spec.luau').replace('-- SERVER_HANDLERS', () =>
             section('local requestTimes = {}', '-- UPGRADE / SELL / TARGET MODE REMOTES') + '\n' +
-            section('local function getUpgradeCost', 'RE_SetTargetMode.OnServerEvent:Connect')),
+            section('RE_Upgrade.OnServerEvent:Connect', 'RE_SetTargetMode.OnServerEvent:Connect')),
     ].join('\n');
     const [heroResult] = await state.loadstring(heroTest, 'HeroPlacement.spec', true)();
     console.log(heroResult);
