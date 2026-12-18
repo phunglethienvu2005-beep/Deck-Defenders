@@ -1,3 +1,15 @@
+# Deck Defenders · Nhật ký phát hành
+
+## v1.0 · Dự kiến · 18/12/2026
+
+- Tập hợp 11 Unit trong Collection và Standard Banner, sáu ô đội hình, Summon x1/x10, Shards và Pity. All Might thuộc Secret 0,01%.
+- Tích hợp XP, Level, Quest, Achievement, Daily Rewards, Unit Index, thống kê, lịch sử trận và Tutorial. Giữ giao diện do Antigravity bàn giao.
+- Sửa vòng đời trận, kiểm tra giao dịch đặt, nâng cấp và bán trụ, chống nhận thưởng lặp, cải thiện Upgrade Panel ở màn hình nhỏ. Giữ tối ưu Carbon và VFX gốc.
+- Chuẩn bị tài liệu chạy thử, ảnh và video QA, bảng đối chiếu hiệu năng, thông báo quyền sử dụng và bản nháp GitHub Release.
+- Chưa phát hành công khai. Các điều kiện còn thiếu và phạm vi nghiệm thu nằm trong [báo cáo v1.0](FINAL_RELEASE_REPORT.md).
+
+---
+
 # Thay đổi trên nhánh kiểm toán
 
 ## Build hero-limits-v2
