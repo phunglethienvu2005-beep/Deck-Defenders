@@ -27,19 +27,19 @@ local RAINBOW_SEQ = ColorSequence.new({
 })
 
 local SECRET_SEQ = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(18, 18, 26)),
-    ColorSequenceKeypoint.new(0.24, Color3.fromRGB(255, 209, 102)),
-    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 255)),
-    ColorSequenceKeypoint.new(0.76, Color3.fromRGB(255, 209, 102)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(18, 18, 26)),
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(78, 0, 16)),
+    ColorSequenceKeypoint.new(0.24, Color3.fromRGB(255, 26, 47)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 159, 152)),
+    ColorSequenceKeypoint.new(0.76, Color3.fromRGB(255, 26, 47)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(78, 0, 16)),
 })
 
 local SECRET_TEXT_SEQ = ColorSequence.new({
-    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 214, 112)),
-    ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 255, 255)),
-    ColorSequenceKeypoint.new(0.55, Color3.fromRGB(235, 188, 72)),
-    ColorSequenceKeypoint.new(0.78, Color3.fromRGB(145, 110, 44)),
-    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 214, 112)),
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 56, 68)),
+    ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 159, 152)),
+    ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 42, 55)),
+    ColorSequenceKeypoint.new(0.78, Color3.fromRGB(231, 12, 39)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 56, 68)),
 })
 
 local animatedGrads = {}
@@ -63,7 +63,7 @@ local function ensureAnimLoop()
 end
 
 function Theme.rarityColor(rarity)
-    if rarity == "Secret" then return Color3.fromRGB(255, 224, 130)
+    if rarity == "Secret" then return Color3.fromRGB(255, 48, 65)
     elseif rarity == "Mythic" then return Color3.fromRGB(255, 180, 255)
     elseif rarity == "Legendary" then return Theme.gold
     elseif rarity == "Epic" then return Theme.purple

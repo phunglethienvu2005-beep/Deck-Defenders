@@ -1,4 +1,4 @@
--- SummonCinematic.luau: Anime Tower Defense Portal Opening + Character Reveal + x10 Sequential Flow
+-- Cosmic Awakening: one local flight per server-confirmed batch.
 -- ReplicatedStorage.Modules.SummonCinematic
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local CrystalTheme = require(ReplicatedStorage:WaitForChild("Modules"):WaitForCh
 local Cinematic = {}
 
 --------------------------------------------------------------------------------
--- RARITY VISUAL PROFILES (Distinct Aura, Rings, Rays, Stars & Colors)
+-- RARITY VISUAL PROFILES (Distinct Aura, Rings, Stars & Colors)
 --------------------------------------------------------------------------------
 local RARITY_STYLES = {
 	Rare = {
@@ -21,7 +21,6 @@ local RARITY_STYLES = {
 		color = Color3.fromRGB(64, 196, 255),
 		secondary = Color3.fromRGB(130, 235, 255),
 		ringCount = 1,
-		rayCount = 10,
 		starCount = 6,
 		auraScale = 1.0,
 		burstPower = 0.45,
@@ -33,7 +32,6 @@ local RARITY_STYLES = {
 		color = Color3.fromRGB(190, 82, 255),
 		secondary = Color3.fromRGB(235, 130, 255),
 		ringCount = 2,
-		rayCount = 12,
 		starCount = 9,
 		auraScale = 1.12,
 		burstPower = 0.65,
@@ -45,7 +43,6 @@ local RARITY_STYLES = {
 		color = Color3.fromRGB(255, 206, 62),
 		secondary = Color3.fromRGB(255, 240, 145),
 		ringCount = 2,
-		rayCount = 16,
 		starCount = 12,
 		auraScale = 1.24,
 		burstPower = 0.85,
@@ -58,8 +55,7 @@ local RARITY_STYLES = {
 		color = Color3.fromRGB(255, 110, 210),
 		secondary = Color3.fromRGB(56, 224, 248),
 		tertiary = Color3.fromRGB(255, 224, 82),
-		ringCount = 3,
-		rayCount = 20,
+		ringCount = 6,
 		starCount = 18,
 		auraScale = 1.40,
 		burstPower = 0.95,
@@ -69,11 +65,10 @@ local RARITY_STYLES = {
 	Secret = {
 		rank = 5,
 		secret = true,
-		color = Color3.fromRGB(255, 209, 102),
-		secondary = Color3.fromRGB(255, 255, 255),
-		tertiary = Color3.fromRGB(22, 22, 32),
+		color = Color3.fromRGB(255, 18, 38),
+		secondary = Color3.fromRGB(255, 93, 83),
+		tertiary = Color3.fromRGB(98, 0, 18),
 		ringCount = 4,
-		rayCount = 24,
 		starCount = 22,
 		auraScale = 1.54,
 		burstPower = 1.0,
@@ -267,322 +262,773 @@ local function applyRevealPose(unitId, joints, revealElapsed)
 end
 
 --------------------------------------------------------------------------------
--- 3D DIMENSIONAL PORTAL BUILDER (Opening Phase 2 & 3 — Safe Roblox Presentation)
---------------------------------------------------------------------------------
-local function buildDimensionalPortal(parent, portalPos, style)
-	local folder = Instance.new("Folder")
-	folder.Name = "DimensionalPortal"
-	folder.Parent = parent
-
-	-- Black circular core facing -Z (toward Camera)
-	local core = Instance.new("Part")
-	core.Name = "PortalCore"
-	core.Shape = Enum.PartType.Cylinder
-	core.Material = Enum.Material.SmoothPlastic
-	core.Color = Color3.fromRGB(4, 3, 10)
-	core.Size = Vector3.new(0.35, 0.2, 0.2)
-	core.CFrame = CFrame.new(portalPos) * CFrame.Angles(0, math.pi / 2, 0)
-	makeInert(core)
-	core.Parent = folder
-
-	-- Glowing outer rim ring behind core
-	local rim = Instance.new("Part")
-	rim.Name = "PortalRim"
-	rim.Shape = Enum.PartType.Cylinder
-	rim.Material = Enum.Material.Neon
-	rim.Color = style.color
-	rim.Transparency = 0.12
-	rim.Size = Vector3.new(0.22, 0.25, 0.25)
-	rim.CFrame = CFrame.new(portalPos + Vector3.zAxis * 0.12) * CFrame.Angles(0, math.pi / 2, 0)
-	makeInert(rim)
-	rim.Parent = folder
-
-	-- Rotating energy ring arcs around the portal
-	local ringParts = {}
-	local arcCount = 12
-	for layer = 1, 2 do
-		local radius = if layer == 1 then 4.6 else 6.4
-		local col = if layer == 1 then style.color else style.secondary
-		for i = 1, arcCount do
-			local seg = Instance.new("Part")
-			seg.Name = string.format("PortalArc_%d_%d", layer, i)
-			seg.Material = Enum.Material.Neon
-			seg.Color = col
-			seg.Transparency = if layer == 1 then 0.1 else 0.3
-			seg.Size = Vector3.new(1.5, 0.22, 0.22)
-			makeInert(seg)
-			seg.Parent = folder
-			table.insert(ringParts, {
-				part = seg,
-				layer = layer,
-				baseAngle = (i / arcCount) * math.pi * 2,
-				radius = radius,
-				speed = if layer == 1 then 2.2 else -1.5,
-			})
-		end
-	end
-
-	-- Converging energy beams pulling inward toward portal core
-	local beamAnchor = Instance.new("Part")
-	beamAnchor.Name = "PortalLightAnchor"
-	beamAnchor.Transparency = 1
-	beamAnchor.Size = Vector3.one
-	beamAnchor.CFrame = CFrame.new(portalPos)
-	makeInert(beamAnchor)
-	beamAnchor.Parent = folder
-
-	local portalLight = Instance.new("PointLight")
-	portalLight.Color = style.color
-	portalLight.Brightness = 0
-	portalLight.Range = 32
-	portalLight.Parent = beamAnchor
-
-	-- Inward pulling particle emitter (clean, self-contained)
-	local vortexEmitter = Instance.new("ParticleEmitter")
-	vortexEmitter.Color = ColorSequence.new(style.secondary, style.color)
-	vortexEmitter.LightEmission = 1
-	vortexEmitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
-		NumberSequenceKeypoint.new(0.5, 0.18),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	vortexEmitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.2),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	vortexEmitter.Lifetime = NumberRange.new(0.5, 0.9)
-	vortexEmitter.Rate = 48
-	vortexEmitter.Speed = NumberRange.new(6, 14)
-	vortexEmitter.SpreadAngle = Vector2.new(180, 180)
-	vortexEmitter.Parent = beamAnchor
-
-	-- Also clone existing imported Portal emitter if present (unmodified original)
-	local imported = ReplicatedStorage:FindFirstChild("ImportedUnitVFX")
-	local origPortal = imported and imported:FindFirstChild("Portal")
-	if origPortal and origPortal:IsA("ParticleEmitter") then
-		local pClone = safeClone(origPortal)
-		if pClone then
-			pClone.Enabled = true
-			pClone.Parent = beamAnchor
-		end
-	end
-
-	return {
-		folder = folder,
-		core = core,
-		rim = rim,
-		ringParts = ringParts,
-		light = portalLight,
-		emitter = vortexEmitter,
-		pos = portalPos,
-	}
+-- Cosmic Awakening. Only local scenery is constructed here, never a clone of the lobby.
+local WHITE = Color3.new(1,1,1)
+local RAINBOW = {
+	Color3.fromRGB(255,48,74), Color3.fromRGB(255,134,30), Color3.fromRGB(255,233,49),
+	Color3.fromRGB(55,255,121), Color3.fromRGB(27,244,255), Color3.fromRGB(52,108,255), Color3.fromRGB(188,69,255),
+}
+local function smooth(x)
+	x = math.clamp(x,0,1)
+	return x*x*(3-2*x)
 end
 
---------------------------------------------------------------------------------
--- DEDICATED RARITY AURA BEHIND CHARACTER (Matches Luffie & Gahan Reference!)
---------------------------------------------------------------------------------
-local function buildRarityAura(parent, auraPos, style)
-	local folder = Instance.new("Folder")
-	folder.Name = "RarityRevealAura"
-	folder.Parent = parent
+local function prop(parent, name, pos, size, color, alpha)
+	local p = Instance.new("Part")
+	p.Name, p.Size, p.Position = name, size, pos
+	makeInert(p)
+	p.Material, p.Color, p.Transparency = Enum.Material.Neon, color, alpha or 0
+	p.Parent = parent
+	return p
+end
 
-	local anchor = Instance.new("Part")
-	anchor.Name = "AuraAnchor"
-	anchor.Transparency = 1
-	anchor.Size = Vector3.one
-	anchor.CFrame = CFrame.new(auraPos)
-	makeInert(anchor)
-	anchor.Parent = folder
+local function socket(part, pos)
+	local a = Instance.new("Attachment")
+	a.Position = pos
+	a.Parent = part
+	return a
+end
 
-	local auraLight = Instance.new("PointLight")
-	auraLight.Color = style.color
-	auraLight.Brightness = style.lightBrightness
-	auraLight.Range = 22
-	auraLight.Parent = anchor
+local function ribbon(parent, a, b, color, width)
+	local beam = Instance.new("Beam")
+	beam.Attachment0, beam.Attachment1 = a,b
+	beam.FaceCamera, beam.LightEmission, beam.LightInfluence = true,0.36,0
+	beam.Width0, beam.Width1 = width,width
+	beam.Color = ColorSequence.new(color)
+	beam.Segments = 14
+	beam.Parent = parent
+	return beam
+end
 
-	-- Rising subtle sparkles behind character
-	local sparkles = Instance.new("ParticleEmitter")
-	sparkles.Name = "AuraSparkles"
-	if style.rainbow then
-		sparkles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 72, 108)),
-			ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 224, 82)),
-			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(62, 242, 155)),
-			ColorSequenceKeypoint.new(0.75, Color3.fromRGB(56, 189, 248)),
-			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(192, 92, 255)),
-		})
-	elseif style.secret then
-		sparkles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 209, 102)),
-			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 245, 200)),
-		})
+-- Four cubic arcs in the YZ plane. The local X axis points along the flight.
+local function orbit(folder, color, width)
+	local hub = prop(folder,"Wavefront",Vector3.zero,Vector3.one,color,1)
+	local points, arcs = {}, {}
+	for i=1,4 do
+		points[i] = socket(hub,Vector3.zero)
+	end
+	for i=1,4 do
+		arcs[i] = ribbon(hub,points[i],points[i%4+1],color,width)
+		arcs[i].Segments = 36
+		arcs[i].Enabled = false
+	end
+	local visible = false
+	return function(cf, radius, opacity)
+		if opacity <= 0 then
+			if visible then for _,b in arcs do b.Enabled=false end end
+			visible=false
+			return
+		end
+		hub.CFrame=cf
+		local stroke=NumberSequence.new(1-math.clamp(opacity,0,1))
+		for i,b in arcs do
+			local turn=CFrame.Angles((i-1)*math.pi/2,0,0)
+			points[i].CFrame=turn*CFrame.new(0,radius,0)*CFrame.Angles(0,-math.pi/2,0)
+			b.CurveSize0,b.CurveSize1=radius*0.552285,radius*0.552285
+			b.Transparency=stroke
+			b.Enabled=true
+		end
+		visible=true
+	end
+end
+
+-- Client-local optical maps. Bake once, outside the render callback. Retain only
+-- the finished images, shared by all x1 / x10 reveals (~1.5 MiB RGBA).
+local glowTexture = "rbxassetid://8708637750" -- Workspace.VFX.Flames.Attachment.Glow
+local starTexture = "rbxasset://textures/particles/sparkles_main.dds"
+local maps = {}
+local waiting = setmetatable({}, {__mode="k"})
+local function bake(name, size, sample)
+	local pixels = buffer.create(size*size*4)
+	local function byte(v) return math.clamp(v*255+0.5,0,255) end
+	for y=0,size-1 do
+		for x=0,size-1 do
+			local r,g,b,a=sample((x+0.5)*2/size-1,(y+0.5)*2/size-1)
+			local i=(x+y*size)*4
+			buffer.writeu8(pixels,i,byte(r))
+			buffer.writeu8(pixels,i+1,byte(g))
+			buffer.writeu8(pixels,i+2,byte(b))
+			buffer.writeu8(pixels,i+3,byte(a))
+		end
+		if y%48==47 then task.wait() end
+	end
+	local dims=Vector2.new(size,size)
+	local img=game:GetService("AssetService"):CreateEditableImage({Size=dims})
+	if not img then return end
+	img:WritePixelsBuffer(Vector2.zero,dims,pixels)
+	maps[name]=img
+	for label,key in waiting do
+		if key==name then
+			if label.Parent then
+				label.ImageContent=Content.fromObject(img)
+				if name=="planet" then label.Parent.Parent.Transparency=1 end
+			end
+			waiting[label]=nil
+		end
+	end
+end
+
+local function turbulence(x,y,z)
+	local n,w=0,1
+	for _=1,6 do
+		n+=w*math.noise(x,y,z)
+		x,y,z,w=x*2.08+7,y*2.08,z*2.08,w*0.53
+	end
+	return n
+end
+
+local function paintPlanet(x,y)
+	x,y=x*1.22,y*1.22
+	local r=math.sqrt(x*x+y*y)
+	local sun=math.max(0,-0.8*x-0.6*y)
+	if r>1 then
+		return 0.26,0.76,1,math.exp(-23*(r-1))*(0.34+sun*0.64)
+	end
+	local z=math.sqrt(1-r*r)
+	local light=math.clamp(0.45-0.74*x-0.61*y-0.2*z,0,1)
+	local field=turbulence(x*4,y*4,z*4)
+	local land=smooth((field-0.05)*17)
+	local cloud=smooth((turbulence(x*8+field,y*13+2*x*x,z*9+8)-0.04)*1.98)
+	local rim=(1-z)^3
+	local glint=math.exp(-22*((x+0.53)^2+(y+0.39)^2))
+	local red=(0.025+land*(0.16+field*0.23)+cloud+glint*0.7)*light
+	local green=(0.26+land*0.31+cloud+glint*0.65)*light
+	local blue=(0.67-land*0.38+cloud+glint*0.48)*light
+	return red+0.022+rim*sun,green+0.044+rim*(0.4+sun),blue+0.14+rim,1
+end
+
+local function paintNebula(x,y)
+	local n=turbulence(x*3,y*4,3.5)
+	local band=y+x*0.33+0.28*n
+	local gas=math.exp(-6*math.abs(band))*math.max(0,0.54+turbulence(x*8,y*9,18))
+	local hot=gas^2
+	local fade=smooth((1-math.max(math.abs(x),math.abs(y)))*4)
+	return 0.12+gas*0.52+hot,0.08+gas*0.34+hot*0.68,0.48+gas*0.7,fade*(0.16+gas*0.82)
+end
+
+-- A single alpha mask has no arc endpoints. Its centreline is at 94% of
+-- the half-width; the plane compensates for this padding at every radius.
+local FLIGHT_RADIUS=0.94
+-- Use the existing middle ring as the only source. Resample its radial
+-- coordinate on copies so scaling their diameter cannot scale the stroke.
+local function ringPose(u,t,i,count)
+	local phase=t*3.8+i*math.pi*2/count
+	local age=(u-(0.13+(i-1)*0.36/count))/0.5
+	return 0.94+smooth(age)*5.7+0.12*math.sin(phase+i),age,phase
+end
+
+-- Measure the relative diameters at the matched Epic reference frame.
+local function copyScale(i,count)
+	local u=0.54
+	local t=3.6+4.2*u
+	local mid=(count+1)/2
+	return ringPose(u,t,i,count)/ringPose(u,t,mid,count)
+end
+
+-- All copies reference the same texture. The master occupies the original
+-- 512 square. The other UV windows only offset its radial coordinate.
+local windows={
+	[3]={{512,0,384},{0,0,512},{768,768,256}},
+	[7]={{0,512,384},{384,512,384},{768,512,256},{0,0,512},
+		{768,384,128},{512,384,128},{640,384,128}},
+}
+
+local function bakeFlightSheet()
+	local dims=Vector2.new(1024,1024)
+	local sheet=game:GetService("AssetService"):CreateEditableImage({Size=dims})
+	if not sheet then return end
+	for count,tiles in windows do
+		for i,tile in tiles do
+			local x,y,size=table.unpack(tile)
+			if i==4 and count==7 then continue end
+			local scale=copyScale(i,count)
+			local padding=math.max(scale,0.42)
+			local pixels=buffer.create(size*size*4)
+			for row=0,size-1 do
+				local v=(row+0.5)*2/size-1
+				for col=0,size-1 do
+					local u=(col+0.5)*2/size-1
+					local d=math.abs(math.sqrt(u*u+v*v)*padding-scale*FLIGHT_RADIUS)
+					local alpha=1-smooth((d-0.006)/0.017)
+					buffer.writeu32(pixels,(row*size+col)*4,16777215+math.floor(alpha*255+0.5)*16777216)
+				end
+				if row%48==47 then task.wait() end
+			end
+			sheet:WritePixelsBuffer(Vector2.new(x,y),Vector2.new(size,size),pixels)
+		end
+	end
+	maps.flightRing=sheet
+end
+
+local function bakeMaps()
+	bake("flare",128,function(x,y)
+		return 1,1,1,math.max(0,1-math.sqrt(x*x+y*y))^3
+	end)
+	bake("vortex",256,function(x,y)
+		local r=math.sqrt(x*x+y*y)
+		local a=math.atan2(y,x)
+		local curl=turbulence(3*x,3*y,1.7)*0.09+0.027*math.sin(a*4+r*13)
+		local d=math.abs(r-0.62+curl)
+		return 1,1,1,(math.exp(-95*d)+0.66*math.exp(-14*d))*smooth((1-r)*8)
+	end)
+	-- A radial profile has no angular seam. Keep comet turbulence separate.
+	bake("ring",384,function(x,y)
+		local d=math.abs(math.sqrt(x*x+y*y)-0.62)
+		return 1,1,1,math.exp(-3100*d*d)+0.46*math.exp(-31*d)
+	end)
+	bake("prism",384,function(x,y)
+		local r=math.sqrt(x*x+y*y)
+		local a=math.atan2(y,x)/(2*math.pi)%1*7
+		local idx=math.floor(a)
+		local c=RAINBOW[idx+1]:Lerp(RAINBOW[(idx+1)%7+1],a-idx)
+		local d=math.abs(r-0.61)
+		return c.R,c.G,c.B,math.exp(-3100*d*d)+0.46*math.exp(-31*d)
+	end)
+	bake("planet",384,paintPlanet)
+	bake("nebula",384,paintNebula)
+	bakeFlightSheet()
+end
+if RunService:IsClient() then
+	task.defer(function()
+		local ok,err=pcall(bakeMaps)
+		if not ok then warn("[Summon] Using imported texture fallback",err) end
+	end)
+end
+
+local function canvas(anchor,size)
+	local gui=Instance.new("BillboardGui")
+	gui.Size=UDim2.fromScale(size,size)
+	gui.LightInfluence=0
+	gui.Brightness=1.3
+	gui.Parent=anchor
+	return gui
+end
+
+local function sprite(gui,name,tint,w,h,opacity)
+	local img=Instance.new("ImageLabel")
+	img.Name=name
+	img.AnchorPoint=Vector2.one*0.5
+	img.Position=UDim2.fromScale(0.5,0.5)
+	img.Size=UDim2.fromScale(w,h)
+	img.BackgroundTransparency=1
+	img.ImageColor3=tint
+	img.ImageTransparency=1-opacity
+	if maps[name] then
+		img.ImageContent=Content.fromObject(maps[name])
 	else
-		sparkles.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, style.secondary),
-			ColorSequenceKeypoint.new(0.6, style.color),
-			ColorSequenceKeypoint.new(1, style.tertiary or style.color),
-		})
+		waiting[img]=name
+		if name=="flare" then img.Image=glowTexture end
 	end
-	sparkles.LightEmission = 1
-	sparkles.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.05),
-		NumberSequenceKeypoint.new(0.35, 0.28 * style.auraScale),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	sparkles.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
-		NumberSequenceKeypoint.new(0.8, 0.45),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	sparkles.Lifetime = NumberRange.new(1.0, 1.8)
-	sparkles.Rate = 18 * style.auraScale
-	sparkles.Speed = NumberRange.new(2.2, 4.8)
-	sparkles.SpreadAngle = Vector2.new(180, 180)
-	sparkles.Parent = anchor
+	img.Parent=gui
+	return img
+end
 
-	-- BillboardGui strictly BEHIND the 3D character (AlwaysOnTop = false!)
-	local bb = Instance.new("BillboardGui")
-	bb.Name = "AuraBackdrop"
-	bb.Adornee = anchor
-	bb.AlwaysOnTop = false
-	bb.LightInfluence = 0
-	bb.Brightness = 1.8
-	local dim = 11.5 * style.auraScale
-	bb.Size = UDim2.fromScale(dim, dim)
-	bb.Parent = folder
+local function spectrumGradient(img,colors)
+	local gradient=Instance.new("UIGradient")
+	gradient.Color=colors
+	gradient.Parent=img
+	return gradient
+end
 
-	local container = Instance.new("Frame")
-	container.Size = UDim2.fromScale(1, 1)
-	container.BackgroundTransparency = 1
-	container.Parent = bb
+local function spectrumOf(colors)
+	local keys={}
+	for i,c in colors do keys[i]=ColorSequenceKeypoint.new((i-1)/(#colors-1),c) end
+	return ColorSequence.new(keys)
+end
 
-	-- Soft radial center glow
-	local glowDisc = Instance.new("Frame")
-	glowDisc.AnchorPoint = Vector2.new(0.5, 0.5)
-	glowDisc.Position = UDim2.fromScale(0.5, 0.5)
-	glowDisc.Size = UDim2.fromScale(0.56, 0.56)
-	glowDisc.BackgroundColor3 = if style.secret then Color3.fromRGB(14, 14, 22) else style.color
-	glowDisc.BackgroundTransparency = if style.secret then 0.25 else 0.42
-	glowDisc.BorderSizePixel = 0
-	glowDisc.ZIndex = 1
-	glowDisc.Parent = container
-	addCorner(glowDisc, UDim.new(1, 0))
-	if style.rainbow then
-		glowDisc.BackgroundColor3 = Color3.new(1, 1, 1)
-		CrystalTheme.applyRarityGradient(glowDisc, "Mythic")
-	elseif style.secret then
-		CrystalTheme.applyRarityGradient(glowDisc, "Secret")
-	end
-
-	local innerGlow = Instance.new("Frame")
-	innerGlow.AnchorPoint = Vector2.new(0.5, 0.5)
-	innerGlow.Position = UDim2.fromScale(0.5, 0.5)
-	innerGlow.Size = UDim2.fromScale(0.34, 0.34)
-	innerGlow.BackgroundColor3 = style.secondary
-	innerGlow.BackgroundTransparency = 0.25
-	innerGlow.BorderSizePixel = 0
-	innerGlow.ZIndex = 2
-	innerGlow.Parent = container
-	addCorner(innerGlow, UDim.new(1, 0))
-
-	-- Rotating starburst light rays radiating from center
-	local raysHolder = Instance.new("Frame")
-	raysHolder.Name = "RaysHolder"
-	raysHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-	raysHolder.Position = UDim2.fromScale(0.5, 0.5)
-	raysHolder.Size = UDim2.fromScale(1, 1)
-	raysHolder.BackgroundTransparency = 1
-	raysHolder.ZIndex = 2
-	raysHolder.Parent = container
-
-	for i = 1, style.rayCount do
-		local ray = Instance.new("Frame")
-		ray.AnchorPoint = Vector2.new(0.5, 0.5)
-		ray.Position = UDim2.fromScale(0.5, 0.5)
-		local thickness = if (i % 2 == 0) then 0.032 else 0.018
-		local length = if (i % 2 == 0) then 0.96 else 0.78
-		ray.Size = UDim2.fromScale(thickness, length)
-		ray.Rotation = (i / style.rayCount) * 180
-		if style.rainbow then
-			ray.BackgroundColor3 = Color3.fromHSV((i / style.rayCount) % 1, 0.85, 1)
-			ray.BackgroundTransparency = if (i % 2 == 0) then 0.24 else 0.38
-		elseif style.secret then
-			ray.BackgroundColor3 = if (i % 3 == 0) then Color3.fromRGB(255, 255, 255)
-				elseif (i % 3 == 1) then Color3.fromRGB(255, 209, 102)
-				else Color3.fromRGB(24, 24, 34)
-			ray.BackgroundTransparency = if (i % 3 == 2) then 0.35 else 0.22
+-- Only the travelling rings use this renderer. A single sheet in the
+-- original YZ plane keeps perspective and depth, including at oblique angles.
+local function makeFlightRings(space,style,palette)
+	local count=#palette
+	local mid=(count+1)/2
+	local color=palette[mid]
+	local plane=prop(space,"Wavefront",Vector3.zero,Vector3.one,color,1)
+	local face=Instance.new("SurfaceGui")
+	face.Name="FlightRing"
+	face.Face=Enum.NormalId.Left
+	face.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize
+	face.CanvasSize=Vector2.new(512,512)
+	face.LightInfluence=0
+	face.Enabled=false
+	face.Parent=plane
+	local rings={}
+	local function install(i)
+		local part=if i==mid then plane else plane:Clone()
+		local surface=part.FlightRing
+		local tint=if style==RARITY_STYLES.Epic then color else palette[i]
+		part.Color=tint
+		part.Parent=space
+		local label=surface:FindFirstChild("flightRing") or surface.Frame.UIStroke
+		local scale=copyScale(i,count)
+		if label:IsA("ImageLabel") then
+			local x,y,size=table.unpack(windows[count][i])
+			label.ImageRectOffset=Vector2.new(x,y)
+			label.ImageRectSize=Vector2.new(size,size)
+			label.ImageColor3=tint
+			scale=math.max(scale,0.42)
 		else
-			ray.BackgroundColor3 = if (i % 2 == 0) then style.color else (style.tertiary or style.secondary)
-			ray.BackgroundTransparency = if (i % 2 == 0) then 0.32 else 0.48
+			label.Color=tint
+			label.Thickness=7/scale
 		end
-		ray.BorderSizePixel = 0
-		ray.ZIndex = 2
-		ray.Parent = raysHolder
-		addCorner(ray, UDim.new(1, 0))
+		rings[i]={plane=part,face=surface,image=label,scale=scale}
 	end
-
-	-- Layered glowing energy rings (1 for Rare, 2 for Epic/Legendary, 3 Rainbow for Mythic, 4 for Secret!)
-	local rings = {}
-	for r = 1, style.ringCount do
-		local ring = Instance.new("Frame")
-		ring.AnchorPoint = Vector2.new(0.5, 0.5)
-		ring.Position = UDim2.fromScale(0.5, 0.5)
-		local sz = 0.42 + (r - 1) * 0.145
-		ring.Size = UDim2.fromScale(sz, sz)
-		ring.BackgroundTransparency = 1
-		ring.ZIndex = 3 + r
-		ring.Parent = container
-		addCorner(ring, UDim.new(1, 0))
-		local ringCol = if r == 1 then style.secondary elseif r == 2 then style.color else (style.tertiary or style.secondary)
-		local st = addStroke(ring, ringCol, if r == 1 then 4.8 else 3.4, 0.08)
-		if style.rainbow then
-			CrystalTheme.applyRarityGradient(st, "Mythic")
-		elseif style.secret then
-			CrystalTheme.applyRarityGradient(st, "Secret")
-		end
-		table.insert(rings, {frame = ring, stroke = st, baseSize = sz, idx = r})
-	end
-
-	-- Twinkling 4-point anime stars (✦) around the aura
-	local stars = {}
-	for s = 1, style.starCount do
-		local ang = (s / style.starCount) * math.pi * 2 + (s % 2) * 0.25
-		local dist = 0.26 + ((s * 37) % 100) / 100 * 0.22
-		local star = Instance.new("TextLabel")
-		star.AnchorPoint = Vector2.new(0.5, 0.5)
-		star.Position = UDim2.fromScale(0.5 + math.cos(ang) * dist, 0.5 + math.sin(ang) * dist)
-		local baseSz = 0.055 + (s % 3) * 0.022
-		star.Size = UDim2.fromScale(baseSz, baseSz)
-		star.BackgroundTransparency = 1
-		star.Text = "✦"
-		star.Font = Enum.Font.FredokaOne
-		star.TextScaled = true
-		if style.rainbow then
-			star.TextColor3 = Color3.fromHSV((s / style.starCount) % 1, 0.78, 1)
-		elseif style.secret then
-			star.TextColor3 = if (s % 2 == 0) then Color3.fromRGB(255, 255, 255) else Color3.fromRGB(255, 209, 102)
+	local function initialize()
+		if maps.flightRing then
+			sprite(face,"flightRing",color,1,1,1)
 		else
-			star.TextColor3 = if (s % 2 == 0) then style.secondary else (style.tertiary or style.color)
+			local circle=Instance.new("Frame")
+			circle.AnchorPoint=Vector2.one*0.5
+			circle.Position=UDim2.fromScale(0.5,0.5)
+			circle.Size=UDim2.fromScale(FLIGHT_RADIUS,FLIGHT_RADIUS)
+			circle.BackgroundTransparency=1
+			circle.Parent=face
+			Instance.new("UICorner",circle).CornerRadius=UDim.new(0.5,0)
+			Instance.new("UIStroke",circle)
 		end
-		star.ZIndex = 7
-		star.Parent = container
-		table.insert(stars, {label = star, phase = s * 1.15, baseSz = baseSz})
+		install(mid)
+		for i=1,count do if i~=mid then install(i) end end
 	end
 
-	return {
-		folder = folder,
-		anchor = anchor,
-		light = auraLight,
-		raysHolder = raysHolder,
-		glowDisc = glowDisc,
-		rings = rings,
-		stars = stars,
-		style = style,
-	}
+	return function(u,t,pos)
+		if u<=0.13 then return end
+		if not rings[mid] then initialize() end
+		local radius,age,phase=ringPose(u,t,mid,count)
+		local opacity=if age>0 and age<1 then math.sin(age*math.pi)^0.7*(0.9+0.1*math.sin(phase*2))*(1-smooth((u-0.76)/0.13)) else 0
+		for i,ring in rings do
+			ring.face.Enabled=opacity>0
+			if opacity<=0 then continue end
+			local _,offset,angle=ringPose(u,t,i,count)
+			local v=Vector3.new(0,math.cos(angle),math.sin(angle))
+			local location=pos-Vector3.new(11.5*offset,offset*0.8,0)+v*0.22
+			local cf=CFrame.new(location)*CFrame.Angles(angle,0,0.16)
+			local scale=ring.scale
+			local size=2*radius*scale/FLIGHT_RADIUS
+			ring.plane.Size=Vector3.new(0.01,size,size)
+			ring.plane.CFrame=cf*CFrame.new(0.005,0,0)
+			if ring.image:IsA("ImageLabel") then ring.image.ImageTransparency=1-opacity else ring.image.Transparency=1-opacity end
+		end
+	end
+end
+
+local function buildCosmos(parent, center, style, camera, flash, mood, blur)
+	local folder=Instance.new("Folder")
+	folder.Name="CosmicAwakening"
+	folder.Parent=parent
+	local space=Instance.new("Folder")
+	space.Name="DeepSpace"
+	space.Parent=folder
+	local V=Vector3.new
+	local origin=center+V(0,1800,0)
+	local planetPos=origin+V(224,12,-12)
+	local palette=if style.rainbow then RAINBOW else {style.color,style.secondary,style.color}
+	local spectrum=spectrumOf(palette)
+	-- Emission is seeded once, in depth layers. No per-star render callbacks.
+	local midnight=Color3.fromRGB(3,3,15)
+	for _,axis in {Vector3.xAxis,Vector3.yAxis,Vector3.zAxis} do
+		for _,sign in {-1,1} do
+			prop(space,"Horizon",origin+axis*sign*410,Vector3.one*824-axis*823,midnight)
+		end
+	end
+	local function dust(pos,size,n,texture,color,diam,alpha)
+		local plane=prop(space,"Starfield",pos,size,WHITE,1)
+		local e=Instance.new("ParticleEmitter")
+		e.Texture=texture
+		e.Color=ColorSequence.new(color)
+		e.Size=NumberSequence.new(diam)
+		e.Transparency=NumberSequence.new(alpha)
+		e.LightEmission=0.85
+		e.LightInfluence=0
+		e.Lifetime=NumberRange.new(15)
+		e.Speed=NumberRange.new(0)
+		e.Rotation=NumberRange.new(-180,180)
+		e.Rate=0
+		e.Parent=plane
+		e:Emit(n)
+	end
+	for i=1,4 do
+		dust(origin+V(90,0,-75*i),V(590,380,65),490,"rbxasset://textures/particles/sparkles_main.dds",WHITE,0.56*i,0.05)
+		dust(origin+V(240+i*32,0,0),V(30,320,480),430,"rbxasset://textures/particles/sparkles_main.dds",Color3.fromRGB(172,205,255),1.8,0.04)
+	end
+	-- Overlapping star nurseries at different depths produce parallax on the turn.
+	for i,delta in {V(-15,4,-210),V(132,42,-255),V(314,-18,-115),V(349,16,48)} do
+		local anchor=prop(space,"Nebula",origin+delta,Vector3.one,WHITE,1)
+		local gas=sprite(canvas(anchor,390),"nebula",if i%2==0 then Color3.fromRGB(118,211,255) else WHITE,1,1,0.96)
+		gas.Rotation=i*79
+	end
+	for i=1,3 do
+		local pos=origin+V(48*i,(-1)^i*32,-52-i*14)
+		dust(pos,V(260,136,44),125,starTexture,Color3.fromRGB(185,216,255),0.78,0.16)
+		local wisps=prop(space,"NearDust",pos,Vector3.one,WHITE,1)
+		local gas=sprite(canvas(wisps,173),"nebula",Color3.fromRGB(124,131,245),1,1,0.24)
+		gas.Rotation=43*i
+	end
+	local world=prop(space,"Aster",planetPos,Vector3.one,WHITE,1)
+	local globe=canvas(world,74)
+	globe.Brightness=1
+	sprite(globe,"flare",Color3.fromRGB(44,146,255),1.8,1.8,0.8)
+	sprite(globe,"planet",WHITE,1,1,1)
+	if not maps.planet then
+		world.Shape=Enum.PartType.Ball
+		world.Material=Enum.Material.SmoothPlastic
+		world.Color=Color3.fromRGB(26,84,172)
+		world.Size=Vector3.one*60
+		world.Transparency=0
+	end
+	local limb=socket(world,V(-14,18,19))
+	local sunrise=canvas(limb,42)
+	sprite(sunrise,"flare",Color3.fromRGB(141,217,255),1,1,0.83)
+	sprite(sunrise,"flare",WHITE,1.6,0.032,1)
+	local core=prop(space,"Comet",origin,Vector3.one,WHITE,1)
+	local optics=canvas(core,10)
+	optics.Brightness=1.48
+	local glow=sprite(optics,"flare",if style.rainbow then WHITE else style.color,1.6,1.6,1)
+	if style.rainbow then spectrumGradient(glow,spectrum) end
+	local coils={}
+	for i=1,3 do
+		local coil=sprite(optics,"vortex",if style.rainbow then WHITE else palette[i],1,1,0.88)
+		if style.rainbow then spectrumGradient(coil,spectrum) end
+		coils[i]=coil
+	end
+	sprite(optics,"flare",style.secondary,0.86,0.86,0.64)
+	sprite(optics,"flare",WHITE,0.48,0.48,0.67)
+	sprite(optics,"flare",WHITE,0.24,0.24,1)
+	local flare=sprite(optics,"flare",WHITE,2.6,0.048,1)
+	local streak=sprite(optics,"flare",style.secondary,2.1,0.15,0.75)
+	local star=Instance.new("PointLight")
+	star.Color,star.Range,star.Parent=style.secondary,21,core
+	local sparks=Instance.new("ParticleEmitter")
+	sparks.Texture="rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Speed=NumberRange.new(2,6)
+	sparks.Lifetime=NumberRange.new(0.35,0.8)
+	sparks.SpreadAngle=Vector2.new(180,180)
+	sparks.Color=spectrum
+	sparks.LightEmission=1
+	sparks.Rate=64
+	sparks.Size=NumberSequence.new(0.54,0)
+	sparks.Parent=core
+	local streams,lines={},{}
+	local updateRings=makeFlightRings(space,style,palette)
+	for i,c in palette do
+		local a,b=socket(core,Vector3.zero),socket(core,Vector3.zero)
+		local beam=ribbon(core,a,b,c,0.16)
+		beam.Segments=48
+		beam.LightEmission=0.96
+		beam.Transparency=NumberSequence.new(0.04,0.9)
+		beam.Width1=0
+		beam.Enabled=false
+		local trail=Instance.new("Trail")
+		trail.Attachment0,trail.Attachment1=a,socket(core,Vector3.zero)
+		trail.Lifetime=0.95
+		trail.Texture=glowTexture
+		trail.WidthScale=NumberSequence.new(1,0)
+		trail.Color=if style.rainbow then spectrum else ColorSequence.new(c,style.secondary)
+		trail.Transparency=NumberSequence.new(0.16,1)
+		trail.LightEmission=0.88
+		trail.FaceCamera=true
+		trail.Enabled=false
+		trail.Parent=core
+		streams[i]={beam=beam,trail=trail}
+	end
+	local charge=orbit(space,style.secondary,0.17)
+	for i=1,30 do
+		local a=socket(core,Vector3.zero)
+		local b=socket(core,Vector3.zero)
+		local line=ribbon(core,a,b,if i%3==0 then style.secondary else WHITE,0.055)
+		line.Width1=0
+		lines[i]=line
+	end
+	local column=prop(folder,"Arrival",center,Vector3.one,WHITE,1)
+	local shafts={}
+	for i=1,11 do
+		local b=ribbon(column,socket(column,V(0,0,0)),socket(column,V(0,70,0)),if i==1 then WHITE else palette[(i-2)%#palette+1],1)
+		b.Segments=28
+		b.LightEmission=0.86
+		b.Width0=if i==1 then 0.14 elseif i<=3 then i*0.66 else 0.074
+		b.Width1=b.Width0*(if i>3 then 0.05 else 0.72)
+		b.Enabled=false
+		shafts[i]=b
+	end
+	local shaftGui=canvas(socket(column,V(0,7,0)),36)
+	local shaftGlow=sprite(shaftGui,"flare",if style.rainbow then WHITE else style.color,0.45,2.3,0)
+	if style.rainbow then spectrumGradient(shaftGlow,spectrum) end
+	local shaftCore=sprite(shaftGui,"flare",WHITE,0.061,2.1,0)
+	local shock=sprite(shaftGui,"vortex",style.secondary,0.38,0.94,0)
+	local crown=canvas(socket(column,V(0,1.4,0)),17)
+	local bloom=sprite(crown,"flare",style.color,1.5,1.5,0)
+	local flashRay=sprite(crown,"flare",WHITE,2,0.1,0)
+	local beacon=Instance.new("PointLight")
+	beacon.Color,beacon.Range,beacon.Brightness=style.color,22,0
+	beacon.Parent=socket(column,V(0,1,0))
+	local shower=sparks:Clone()
+	shower.Rate=0
+	shower.Texture=starTexture
+	shower.Size=NumberSequence.new(0.67,0)
+	shower.Speed=NumberRange.new(8,17)
+	shower.SpreadAngle=Vector2.new(70,70)
+	shower.Lifetime=NumberRange.new(0.55,1.1)
+	shower.Parent=beacon.Parent
+	local landed=false
+	local waves={orbit(folder,style.color,0.22),orbit(folder,WHITE,0.10),orbit(folder,style.secondary,0.12)}
+	-- The same comet and its original trails cross the atmosphere. Keep the
+	-- subject in front of the sign, using the surveyed approach above the stairs.
+
+	local helices={}
+	for i=1,4 do
+		local pivot=prop(folder,"RisingSpiral",center,Vector3.one,WHITE,1)
+		local previous
+		local arcs={}
+		for j=0,9 do
+			local angle=j*math.pi/2
+			local dir=V(math.cos(angle),0,math.sin(angle))
+			local radius=2.35-j*0.14
+			local node=socket(pivot,dir*radius+V(0,0.18+j*1.28,0))
+			node.Axis=V(-dir.Z,0.81/radius,dir.X).Unit
+			if previous then
+				local arc=ribbon(pivot,previous,node,palette[(j+i-2)%#palette+1],0.125)
+				arc.CurveSize0,arc.CurveSize1=(radius+0.25)*0.55,(radius+0.13)*0.55
+				arc.LightEmission=0.76
+				arc.Segments=8
+				arc.Enabled=false
+				arcs[j]=arc
+			end
+			previous=node
+		end
+		helices[i]={pivot=pivot,arcs=arcs}
+	end
+	local motes={}
+	for i=1,18 do
+		local node=socket(column,Vector3.zero)
+		local g=canvas(node,0.92)
+		g.Brightness=2
+		sprite(g,"flare",palette[(i-1)%#palette+1],1,1,1)
+		sprite(g,"flare",WHITE,0.36,0.48,1)
+		g.Enabled=false
+		motes[i]={node=node,gui=g}
+	end
+	local function path(u)
+		return origin+V(203*(0.32*u+0.68*u*u),11*u+4*math.sin(math.pi*u),-11*u)
+	end
+	local function update(t)
+		local aim,eye,fov
+		if t<7.8 then
+			local q=smooth((t-1.35)/2.25)
+			local u=math.clamp((t-3.6)/4.2,0,1)
+			local follow=smooth((t-3.05)/1.48)
+			local approach=smooth((u-0.69)/0.31)
+			local framing=smooth((u-0.34)/0.34)*(1-smooth((u-0.77)/0.2))
+			local pos=path(u)
+			local d=0.48+q*2.1+math.sin(t*9)*0.09-follow*0.65
+			core.Position=pos
+			local diameter=4.5+d*3.35
+			optics.Size=UDim2.fromScale(diameter,diameter)
+			flare.Rotation=4*math.sin(t*2)
+			streak.Rotation=flare.Rotation
+			for i,coil in coils do
+				local size=(0.26+i*0.105+0.035*math.sin(t*6+i))*(1-follow*0.55)
+				coil.Size=UDim2.fromScale(size,size)
+				coil.Rotation=i*47+t*(if i==2 then -86 else 63)
+			end
+			star.Brightness=2+q*7
+			eye=pos+V(0,0,29-12*smooth(t/3.4)):Lerp(V(-28+approach*12-7*framing,3-2*framing,14-approach*10),follow)
+			aim=pos+V(3.7,0.8-1.5*framing,-1.55)*follow
+			fov=46-10*q+follow*19-approach*9
+			charge(CFrame.lookAt(pos,eye)*CFrame.Angles(0,math.pi/2,0),1+smooth((t-2.6)/1.4)*12,q*(1-smooth((t-3.4)/0.6)))
+			for i,s in streams do
+				local angle=t*3.8+i*math.pi*2/#streams
+				local v=V(0,math.cos(angle),math.sin(angle))
+				local a=s.beam.Attachment0
+				a.Position=v*0.61
+				s.trail.Attachment1.Position=v*2.05
+				s.trail.Enabled=u>0
+				s.beam.Enabled=u>0
+				s.beam.Attachment1.Position=V(-math.min(58,u*170),0,0)+v*4
+				a.Axis=(-Vector3.xAxis+v*0.84).Unit
+				s.beam.Attachment1.Axis=(-Vector3.xAxis+v*0.44).Unit
+				s.beam.CurveSize0,s.beam.CurveSize1=12*follow,24*follow
+			end
+			updateRings(u,t,pos)
+			for i,line in lines do
+				local a=i*2.39996
+				local k=(i*0.618+t*(0.6+follow*1.4))%1
+				local radial=V(0,math.cos(a),math.sin(a))
+				local p=V(math.cos(a),math.sin(a),0)*((1-k)*10+1)
+				local offset=p:Lerp(radial*(6+i%10)+V(17-k*44,0,0),follow)
+				line.Attachment0.Position=offset
+				line.Attachment1.Position=offset+p.Unit:Lerp(-Vector3.xAxis,follow)*(0.32+follow*6)
+				line.Transparency=NumberSequence.new(1-math.sin(k*math.pi)*0.68)
+			end
+		else
+			local k=smooth((t-7.8)/3.7)
+			local dive=math.clamp((t-7.8)/1.68,0,1)
+			local altitude=1-smooth(dive^1.65)
+			local strike=smooth((t-9.36)/0.15)*(1-smooth((t-10.05)/0.77))
+			local gather=smooth((t-10.79)/0.66)
+			local shake=math.exp(-math.abs(t-9.52)*14)*0.14
+			local comet=center+V(-3*altitude,0.48+altitude*14,-10*altitude)
+			eye=center+V(7*(1-k),3.4+26*(1-k)^2+6*altitude,-15-13*(1-k)-3*math.sin(math.pi*k))+V(math.sin(71*t),math.cos(67*t),0)*shake
+			aim=center+V(-3*altitude,2+10*altitude,-10*altitude)
+			fov=54-20*k
+			if space.Parent then
+				core.Parent=folder
+				for _,s in streams do
+					s.trail:Clear()
+					s.beam.Enabled=false
+				end
+				space:Destroy()
+			end
+			core.Position=comet
+			for i,s in streams do
+				local a=t*3+i*2*math.pi/#streams
+				local offset=V(math.cos(a),0,math.sin(a))
+				s.beam.Attachment0.Position=offset*0.61
+				s.trail.Attachment1.Position=offset*2.05
+				s.trail.Enabled=dive<1
+			end
+			optics.Enabled=dive<1
+			star.Brightness=if dive<1 then 3 else 0
+			sparks.Enabled=dive<1
+			for i,h in helices do
+				h.pivot.CFrame=CFrame.new(center)*CFrame.Angles(0,t*4+i*math.pi/2,0)
+				for j,arc in h.arcs do
+					local alpha=strike*smooth((t-9.42-j*0.035)/0.18)*(1-j*0.064)
+					arc.Enabled=alpha>0
+					if arc.Enabled then arc.Transparency=NumberSequence.new(1-alpha) end
+				end
+			end
+			for i,m in motes do
+				local a=i*2.4+t*2.8
+				local radius=(3+i%5*0.45)*(1-gather)
+				m.gui.Enabled=t>10.76
+				m.node.Position=V(math.cos(a)*radius,2.1+math.sin(i*3.7)*radius*0.49,math.sin(a)*radius)
+			end
+			for i,b in shafts do
+				b.Enabled=strike>0
+				if i>3 then
+					local a=i*math.pi/4+t*3
+					local v=V(math.cos(a),0,math.sin(a))
+					b.Attachment0.Position=v*1.7
+					b.Attachment1.Position=v*4+V(0,30,0)
+					b.Attachment0.Axis=(Vector3.yAxis+v:Cross(Vector3.yAxis)*0.95).Unit
+					b.Attachment1.Axis=(Vector3.yAxis-v*0.78).Unit
+					b.CurveSize0,b.CurveSize1=9,12
+				end
+				b.Transparency=NumberSequence.new(1-strike*(if i==3 then 0.13 elseif i==2 then 0.32 elseif i==1 then 0.62 else 0.94))
+			end
+			shaftGlow.ImageTransparency=1-strike
+			shaftCore.ImageTransparency=1-strike
+			shock.ImageTransparency=1-0.72*strike
+			shock.Rotation=4*math.sin(t*5)
+			bloom.ImageTransparency=1-math.max(strike,gather*0.84)
+			flashRay.ImageTransparency=1-strike^2
+			beacon.Brightness=strike*4+gather*2
+			shower.Rate=math.floor(115*strike*(1-smooth((t-9.85)/0.52)))
+			if not landed and t>=9.48 then
+				landed=true
+				shower:Emit(72)
+			end
+			for i,w in waves do
+				local age=(t-9.36-i*0.12)/1.6
+				w(CFrame.new(center+V(0,0.19+i*0.12,0))*CFrame.Angles(0,t*2,math.pi/2),1+smooth(age)*9,if age>0 and age<1 then math.sin(age*math.pi) else 0)
+			end
+		end
+		local entry=smooth((t-7.57)/0.2)*(1-smooth((t-7.84)/0.31))
+		local impact=math.exp(-math.abs(t-9.5)*15)
+		blur.Size=entry*6+impact*3
+		flash.BackgroundColor3=if t<1 then midnight else style.secondary:Lerp(WHITE,0.52)
+		flash.BackgroundTransparency=1-math.max(1-smooth(t/0.85),entry,0.22*impact,0.25*math.exp(-math.abs(t-3.59)*11))
+		mood.Contrast=0.10
+		mood.Brightness=-0.18*smooth((t-7.6)/0.7)
+		mood.Saturation=-0.32*smooth((t-7.6)/0.7)
+		camera.CFrame=CFrame.lookAt(eye,aim)
+		camera.Focus=CFrame.new(aim)
+		camera.FieldOfView=fov
+	end
+	return {folder=folder,update=update}
 end
 
 --------------------------------------------------------------------------------
+-- All layers are behind the rig. The dark outer falloff masks the pink lobby
+-- locally without changing the stage or the player's lighting settings.
+local function buildRarityAura(parent, auraPos, style, height)
+	local folder=Instance.new("Folder")
+	folder.Name="RarityRevealAura"
+	folder.Parent=parent
+	local anchor=prop(folder,"AuraAnchor",auraPos,Vector3.one,WHITE,1)
+	local gui=canvas(anchor,height*2.5)
+	local colors=if style.rainbow then RAINBOW else {style.color,style.secondary,style.color}
+	local spectrum=spectrumOf(colors)
+	sprite(gui,"flare",Color3.fromRGB(3,4,22),4.5,4.5,1)
+	sprite(gui,"flare",Color3.fromRGB(7,4,22),3.5,3.5,1)
+	local halo=sprite(gui,"flare",if style.rainbow then WHITE else style.color,1,1,1)
+	if style.rainbow then spectrumGradient(halo,spectrum) halo.ImageTransparency=0.54 end
+	local swirls={}
+	for i=1,style.ringCount+1 do
+		local layer=sprite(gui,if style.rainbow then "prism" else "ring",if style.rainbow then WHITE else colors[(i-1)%#colors+1],1,1,0.8)
+
+		swirls[i]=layer
+	end
+	local glints={}
+	for i=1,style.starCount do
+		local glint=sprite(gui,"flare",colors[(i-1)%#colors+1],0.04,0.04,1)
+		glints[i]=glint
+	end
+	local wave=sprite(gui,"ring",style.secondary,1,1,1)
+	local particles=Instance.new("ParticleEmitter")
+	particles.Texture=starTexture
+	particles.Color=spectrum
+	particles.LightEmission=0.94
+	particles.LightInfluence=0
+	particles.Size=NumberSequence.new(0.48,0)
+	particles.Lifetime=NumberRange.new(0.72,1.55)
+	particles.SpreadAngle=Vector2.new(180,180)
+	particles.Speed=NumberRange.new(height*0.38,height*0.83)
+	particles.Acceleration=Vector3.new(0,3,0)
+	particles.Rate=style.starCount*3
+	particles.Parent=socket(anchor,Vector3.new(0,0,0.6))
+	particles:Emit(46)
+	local key=Instance.new("PointLight")
+	key.Color=Color3.fromRGB(255,243,228)
+	key.Range=height*2.2
+	key.Brightness=0.55
+	key.Parent=socket(anchor,Vector3.new(height*0.56,height*0.39,-height*0.89))
+	local ground=prop(folder,"Contact",auraPos-Vector3.new(0,height*0.52-0.055,0.85),Vector3.new(height,0.04,height),WHITE,1)
+	local floor=Instance.new("SurfaceGui")
+	floor.Face=Enum.NormalId.Top
+	floor.LightInfluence=0
+	floor.Parent=ground
+	sprite(floor,"flare",Color3.new(0,0,0),1.1,0.88,0.95)
+	sprite(floor,"flare",Color3.new(0,0,0),0.83,0.62,0.9)
+	local light=Instance.new("PointLight")
+	light.Range=height*1.65
+	light.Color=style.color
+	light.Parent=anchor
+	local function update(t)
+		local pulse=math.sin(t*3.4)*0.045
+		local pop=smooth((t-0.18)/0.86)
+		light.Brightness=style.lightBrightness*(0.16+pulse)
+		if style.rainbow then light.Color=Color3.fromHSV(t*0.23%1,0.7,1) end
+		halo.Size=UDim2.fromScale(1.23+pulse,1.23+pulse)
+		wave.Size=UDim2.fromScale(0.25+pop*1.35,0.25+pop*1.35)
+		wave.ImageTransparency=pop
+		for i,g in glints do
+			local age=(i*0.618+t*0.56)%1
+			local a=i*2.4+t*0.21
+			local radius=0.13+0.23*age
+			g.Position=UDim2.fromScale(0.5+radius*math.cos(a),0.5+radius*math.sin(a)-age*0.07)
+			g.ImageTransparency=1-math.sin(age*math.pi)
+			g.Size=UDim2.fromScale(0.013+0.033*age,0.023+0.055*age)
+		end
+		for i,layer in swirls do
+			local scale=(0.59+i*0.071+pulse)*(0.48+0.52*smooth(t/0.5))
+			layer.Size=UDim2.fromScale(scale,scale)
+			layer.Rotation=if style.rainbow then i*2+t*16+math.sin(t*2+i)*4 else i*53+t*(if i%2==0 then -26 else 32)
+			layer.ImageTransparency=if style.rainbow then 0.12+i*0.055 else 0.28+i*0.075
+		end
+	end
+	update(0)
+	return {folder=folder,update=update}
+end
+
 -- MINI 3D VIEWPORT PORTRAIT FOR TOP X10 PROGRESS BAR SLOTS
 --------------------------------------------------------------------------------
 local function populateSlotViewport(vp, unitId)
@@ -700,6 +1146,7 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 	screen.Name = "DeckSummonCinematic"
 	screen.DisplayOrder = 500
 	screen.IgnoreGuiInset = true
+	screen.ClipToDeviceSafeArea = false
 	screen.ResetOnSpawn = false
 
 	local dof = Instance.new("DepthOfFieldEffect")
@@ -718,6 +1165,10 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 	colorMood.Saturation = 0
 	colorMood.Parent = Lighting
 
+	local blur=Instance.new("BlurEffect")
+	blur.Name="DeckSummonVelocity"
+	blur.Size=0
+	blur.Parent=camera
 	local connections, tweens, activeSounds = {}, {}, {}
 	local stopped = false
 	local finishedCalled = false
@@ -748,6 +1199,7 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 		for _, c in ipairs(connections) do c:Disconnect() end
 		for _, tw in ipairs(tweens) do pcall(function() tw:Cancel(); tw:Destroy() end) end
 
+		blur:Destroy()
 		if dof and dof.Parent then dof:Destroy() end
 		if colorMood and colorMood.Parent then colorMood:Destroy() end
 		for eff in pairs(disabledDOFs) do
@@ -841,12 +1293,25 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 		-- White/Colored energy transition flash overlay (always transparent except during burst!)
 		local flashOverlay = Instance.new("Frame")
 		flashOverlay.Name = "FlashOverlay"
-		flashOverlay.Size = UDim2.fromScale(1, 1)
+		flashOverlay.Size = UDim2.fromScale(1.3, 1)
+		flashOverlay.Position = UDim2.fromScale(-0.15,0)
 		flashOverlay.BackgroundColor3 = Color3.new(1, 1, 1)
 		flashOverlay.BackgroundTransparency = 1
 		flashOverlay.BorderSizePixel = 0
 		flashOverlay.ZIndex = 30
 		flashOverlay.Parent = root
+		local bars = {}
+		for i=1,2 do
+			local bar=Instance.new("Frame")
+			bar.BackgroundColor3=Color3.new()
+			bar.BorderSizePixel=0
+			bar.Position=UDim2.fromScale(-0.15,i-1)
+			bar.AnchorPoint=Vector2.new(0,i-1)
+			bar.ZIndex=4
+			bar.Size=UDim2.fromScale(1,0)
+			bar.Parent=root
+			bars[i]=bar
+		end
 
 		-- 1) TOP-CENTER X10 PROGRESS BAR (Visible when #entries > 1)
 		local topBar = Instance.new("Frame")
@@ -879,7 +1344,7 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 		slotsRow.Name = "SlotsRow"
 		slotsRow.AnchorPoint = Vector2.new(0.5, 1)
 		slotsRow.Position = UDim2.fromScale(0.5, 0.92)
-		slotsRow.Size = UDim2.fromScale(0.96, 0.62)
+		slotsRow.Size = UDim2.fromScale(0.96, 0.54)
 		slotsRow.BackgroundTransparency = 1
 		slotsRow.ZIndex = 11
 		slotsRow.Parent = topBar
@@ -922,7 +1387,9 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 			miniName.Size = UDim2.fromScale(0.94, 0.24)
 			miniName.BackgroundTransparency = 1
 			miniName.Font = Enum.Font.FredokaOne
-			miniName.Text = ""
+			miniName.Text = "?"
+			miniName.Size = UDim2.fromScale(0.9,0.68)
+			miniName.Position = UDim2.fromScale(0.5,0.85)
 			miniName.TextScaled = true
 			miniName.TextColor3 = Color3.new(1, 1, 1)
 			miniName.ZIndex = 14
@@ -950,11 +1417,24 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 		local infoPanel = Instance.new("Frame")
 		infoPanel.Name = "LeftUnitInfo"
 		infoPanel.Position = UDim2.fromScale(0.045, 0.24)
-		infoPanel.Size = UDim2.fromScale(0.28, 0.48)
+		infoPanel.Size = UDim2.fromScale(0.278, 0.52)
 		infoPanel.BackgroundTransparency = 1
 		infoPanel.Visible = false
 		infoPanel.ZIndex = 10
 		infoPanel.Parent = root
+		local shade=Instance.new("Frame")
+		shade.Name="Readability"
+		shade.BackgroundColor3=Color3.fromRGB(6,8,24)
+		shade.BorderSizePixel=0
+		shade.Size=UDim2.fromScale(2.06,2.1)
+		shade.Position=UDim2.fromScale(-0.8,-0.5)
+		shade.ZIndex=9
+		shade.Parent=infoPanel
+		local falloff=Instance.new("UIGradient")
+		falloff.Transparency=NumberSequence.new({
+			NumberSequenceKeypoint.new(0,0.2),NumberSequenceKeypoint.new(0.64,0.43),NumberSequenceKeypoint.new(1,1)
+		})
+		falloff.Parent=shade
 
 		local nameLabel = Instance.new("TextLabel")
 		nameLabel.Name = "UnitName"
@@ -1003,8 +1483,8 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 
 		local statusBadge = Instance.new("TextLabel")
 		statusBadge.Name = "StatusBadge"
-		statusBadge.Position = UDim2.fromScale(0.48, 0.12)
-		statusBadge.Size = UDim2.fromScale(0.50, 0.78)
+		statusBadge.Position = UDim2.fromScale(0.54, 0.12)
+		statusBadge.Size = UDim2.fromScale(0.46, 0.78)
 		statusBadge.BackgroundTransparency = 1
 		statusBadge.Font = Enum.Font.FredokaOne
 		statusBadge.Text = ""
@@ -1082,17 +1562,19 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 		tagsLabel.TextColor3 = Color3.fromRGB(165, 220, 255)
 		tagsLabel.ZIndex = 12
 		tagsLabel.Parent = infoPanel
+    rarityRow.Visible, statsHolder.Visible, tagsLabel.Visible = false, false, false
+    shade.Visible, divider.Visible = false, false
 		addTextStroke(tagsLabel, Color3.fromRGB(8, 8, 14), 2.0)
 
 		-- 3) BOTTOM CONTROLS: (Click anywhere to continue) + Rotate Left/Right + Skip All
 		local promptLabel = Instance.new("TextLabel")
 		promptLabel.Name = "ContinuePrompt"
 		promptLabel.AnchorPoint = Vector2.new(0.5, 1)
-		promptLabel.Position = UDim2.fromScale(0.5, 0.905)
+		promptLabel.Position = UDim2.fromScale(0.5, 0.911)
 		promptLabel.Size = UDim2.fromScale(0.38, 0.04)
 		promptLabel.BackgroundTransparency = 1
 		promptLabel.Font = Enum.Font.FredokaOne
-		promptLabel.Text = "(Click anywhere to continue)"
+		promptLabel.Text = if UserInputService.TouchEnabled then "Tap to continue" else "Click to continue"
 		promptLabel.TextScaled = true
 		promptLabel.TextColor3 = Color3.new(1, 1, 1)
 		promptLabel.Visible = false
@@ -1142,7 +1624,18 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 		-- RUNTIME STATE MACHINE: "Opening" -> "Reveal" -> Cleanup
 		------------------------------------------------------------------------
 		local skipOpening = (options.skipOpening == true) or (mode == "Short")
-		local openingDuration = 5.2
+		local openingDuration = 11.5
+		local silhouette, revealStart, infoMotion
+		local batchHeight,batchWidth=3.6,2
+		local templates=ReplicatedStorage:FindFirstChild("Towers")
+		for _,entry in entries do
+			local model=templates and templates:FindFirstChild(entry.id)
+			if model and model:IsA("Model") then
+				local _,size=model:GetBoundingBox()
+				batchHeight=math.max(batchHeight,size.Y)
+				batchWidth=math.max(batchWidth,size.X,size.Z)
+			end
+		end
 		local phase = if skipOpening then "Reveal" else "Opening"
 		local openingElapsed = 0
 		local portalObj = nil
@@ -1177,12 +1670,14 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 			currentRig, currentJoints, currentAura = nil, nil, nil
 		end
 
-		local function showUnitAt(index)
+		local function presentUnit(index)
 			clearCurrentUnit()
 			currentIndex = index
 			revealElapsed = 0
 			userYaw = 0
-			advanceCooldown = 0.25
+			advanceCooldown = 0.65
+			silhouette=nil
+			if not revealStart then revealStart=camera.CFrame end
 
 			local entry = entries[index]
 			local info = unitsMap[entry.id]
@@ -1213,11 +1708,18 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 				rig.Parent = stage
 				currentRig = rig
 				currentJoints = collectJoints(rig)
-
+				silhouette=Instance.new("Highlight")
+				silhouette.Adornee=rig
+				silhouette.FillColor=Color3.fromRGB(10,6,29)
+				silhouette.FillTransparency=0
+				silhouette.OutlineColor=style.secondary
+				silhouette.DepthMode=Enum.HighlightDepthMode.Occluded
+				silhouette.Parent=rig
 				-- Auto-frame camera distance from BoundingBox (head-to-toe clearly visible!)
 				local fovRad = math.rad(34)
-				local safeH = math.clamp(boxSize.Y, 3.6, 7.2)
-				currentCamDist = (safeH * 0.5 / math.tan(fovRad * 0.5)) * 1.48
+				local safeH = batchHeight
+				local aspect=camera.ViewportSize.X/math.max(1,camera.ViewportSize.Y)
+				currentCamDist = math.max(safeH/(if #entries>1 then 0.605 else 0.68),batchWidth/(aspect*0.48))*0.5/math.tan(fovRad*0.5)
 				currentFocusY = safeH * 0.52
 
 				-- Update DepthOfField so character is razor-sharp and Lobby background is softly blurred!
@@ -1227,8 +1729,8 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 				dof.FarIntensity = 0.78
 
 				-- Spawn Rarity Aura strictly BEHIND the character (+Z side)
-				local auraPos = center + Vector3.new(0, safeH * 0.52, 1.9)
-				currentAura = buildRarityAura(stage, auraPos, style)
+				local auraPos = center + Vector3.new(0, safeH * 0.52, 0.85)
+				currentAura = buildRarityAura(stage, auraPos, style, safeH)
 			end
 
 			-- Update Left-Side Unit Info with 100% REAL UnitLoadout data
@@ -1239,9 +1741,18 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 			CrystalTheme.applyRarityGradient(rarityLabel, info.rarity)
 			CrystalTheme.applyRarityGradient(divider, info.rarity)
 
-			local detailStr = entry.detail or "NEW"
+			local detailStr = entry.detail or ""
 			local isNew = (detailStr == "NEW")
 			statusBadge.Text = detailStr
+			if isNew then
+				statusBadge.Position=UDim2.fromScale(0.54,0.12)
+				statusBadge.Size=UDim2.fromScale(0.46,0.78)
+			else
+				statusBadge.Position=UDim2.fromScale(0,0.99)
+				statusBadge.Size=UDim2.fromScale(1,0.65)
+			end
+			statsHolder.Position=UDim2.fromScale(0,if isNew then 0.34 else 0.405)
+			statsHolder.Size=UDim2.fromScale(1,if isNew then 0.48 else 0.42)
 			statusBadge.TextColor3 = if isNew then Color3.fromRGB(92, 245, 162) else Color3.fromRGB(255, 212, 92)
 
 			if info.role == "Farm" and type(info.farmIncome) == "table" then
@@ -1273,7 +1784,11 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 				tagsLabel.Text = string.format("Ground  ·  %s  ·  Limit %d", getAttackTypeTag(info), info.placementLimit or 4)
 			end
 
-			infoPanel.Visible = true
+			infoPanel.Visible=false
+			if infoMotion then infoMotion:Cancel() end
+			infoPanel.Position=UDim2.fromScale(0.018,0.24)
+			infoMotion=TweenService:Create(infoPanel,TweenInfo.new(0.34,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{Position=UDim2.fromScale(0.045,0.24)})
+			table.insert(tweens,infoMotion)
 			promptLabel.Visible = true
 			rotateRow.Visible = true
 			topBar.Visible = (#entries > 1)
@@ -1292,9 +1807,11 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 						CrystalTheme.applyRarityGradient(sf.stroke, u.rarity)
 						sf.frame.BackgroundColor3 = Color3.fromRGB(26, 30, 44)
 						if i == index then
-							sf.nameLbl.Text = u.name
+						sf.nameLbl.Size=UDim2.fromScale(0.94,0.24)
+						sf.nameLbl.Position=UDim2.fromScale(0.5,0.98)
+						sf.nameLbl.Text=u.name
 							sf.nameLbl.TextColor3 = st.secondary
-							sf.newTag.Visible = ((e.detail or "NEW") == "NEW")
+							sf.newTag.Visible = false
 							populateSlotViewport(sf.vp, e.id)
 						end
 					end
@@ -1302,18 +1819,29 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 			end
 
 			-- Visual reveal flash only (no reveal/burst/thunder/climax audio for any rarity)
-			triggerFlash(style.secondary, 0.35 + style.burstPower * 0.50, if info.rarity == "Secret" then 0.55 else 0.38)
+			triggerFlash(style.secondary, 0.16 + style.burstPower * 0.15, if info.rarity == "Secret" then 0.55 else 0.38)
+		end
+
+		local function showUnitAt(index)
+			local success, reason = pcall(presentUnit, index)
+			if not success then
+				warn("[SummonCinematic] Reveal failed:", reason)
+				cleanup(true)
+			end
 		end
 
 		local function enterRevealPhase()
 			if phase == "Reveal" then return end
 			phase = "Reveal"
 			stopSummonSounds()
+			for _,bar in bars do bar.Size=UDim2.fromScale(1,0) end
 			if portalObj and portalObj.folder and portalObj.folder.Parent then
 				portalObj.folder:Destroy()
 				portalObj = nil
 			end
-			colorMood.Brightness = 0
+			blur.Size=0
+			colorMood.Saturation=0
+			colorMood.Brightness = -0.065
 			colorMood.Contrast = 0
 			showUnitAt(1)
 		end
@@ -1340,7 +1868,10 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 					if portalObj and portalObj.folder and portalObj.folder.Parent then portalObj.folder:Destroy(); portalObj = nil end
 					phase = "Reveal"
 					stopSummonSounds()
-					colorMood.Brightness = 0
+					for _,bar in bars do bar.Size=UDim2.fromScale(1,0) end
+					blur.Size=0
+					colorMood.Saturation=0
+					colorMood.Brightness = -0.065
 					colorMood.Contrast = 0
 				end
 				showUnitAt(idx)
@@ -1376,7 +1907,7 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 			if openingSound then
 				table.insert(activeSounds, openingSound)
 			end
-			portalObj = buildDimensionalPortal(stage, center + Vector3.new(0, 5.0, 0), topStyle)
+			portalObj = buildCosmos(stage,center,topStyle,camera,flashOverlay,colorMood,blur)
 		else
 			showUnitAt(1)
 		end
@@ -1390,76 +1921,27 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 
 			if phase == "Opening" then
 				openingElapsed += dt
-				local t = math.clamp(openingElapsed / openingDuration, 0, 1)
-				local portalPos = center + Vector3.new(0, 5.0, 0)
-
-				-- Animate Black Dimensional Portal & Counter-Rotating Rings
-				if portalObj then
-					local openP = math.clamp((openingElapsed - 0.55) / 1.4, 0, 1)
-					local easeOpen = 1 - (1 - openP) ^ 3
-					local coreDiam = 0.2 + 7.2 * easeOpen
-					portalObj.core.Size = Vector3.new(0.35, coreDiam, coreDiam)
-					portalObj.rim.Size = Vector3.new(0.22, coreDiam + 0.85, coreDiam + 0.85)
-					portalObj.light.Brightness = 4.5 * easeOpen
-
-					local speedBoost = 1 + t * 2.5
-					for _, rp in ipairs(portalObj.ringParts) do
-						local ang = rp.baseAngle + openingElapsed * rp.speed * speedBoost
-						local r = rp.radius * (0.25 + 0.75 * easeOpen)
-						local pos = portalPos + Vector3.new(math.cos(ang) * r, math.sin(ang) * r, -0.15 * rp.layer)
-						rp.part.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, ang + math.pi * 0.5)
-					end
-				end
-
-				-- Stage 1 (0..0.22): Camera transition onto SUMMON stage
-				-- Stage 2 (0.22..0.74): Push closer toward Black Dimensional Portal
-				-- Stage 3 (0.74..1.0): Plunge into Portal + Energy Burst + Flash into Reveal!
-				local dist, elev, fov, shake
-				if t < 0.22 then
-					local p = t / 0.22
-					dist = 26 - 8 * p
-					elev = 3.2 - 1.4 * p
-					fov = 46 - 4 * p
-					shake = 0
-				elseif t < 0.74 then
-					local p = (t - 0.22) / 0.52
-					dist = 18 - 10.5 * p
-					elev = 1.8 - 1.4 * p
-					fov = 42 + 4 * p
-					shake = 0.14 * (p ^ 2)
-					colorMood.Brightness = -0.18 * p
-					colorMood.Contrast = 0.14 * p
-				else
-					local p = (t - 0.74) / 0.26
-					dist = math.max(0.9, 7.5 * (1 - p * 0.88))
-					elev = 0.4 * (1 - p)
-					fov = 46 + 18 * p
-					shake = 0.24 * (1 - p * 0.3)
-					-- Bright energy flash right before transition
-					if p > 0.55 then
-						local fp = (p - 0.55) / 0.45
-						flashOverlay.BackgroundColor3 = topStyle.secondary
-						flashOverlay.BackgroundTransparency = 1 - fp * 0.95
-					end
-				end
-
-				local shakeVec = if shake > 0
-					then Vector3.new(math.sin(openingElapsed * 42) * shake, math.cos(openingElapsed * 48) * shake * 0.7, 0)
-					else Vector3.zero
-				local camPos = portalPos + Vector3.new(0, elev, -dist) + shakeVec
-				camera.CFrame = CFrame.lookAt(camPos, portalPos)
-				camera.FieldOfView = fov
-				camera.Focus = CFrame.new(portalPos)
-
-				if t >= 1 then
-					enterRevealPhase()
-				end
+				for _,bar in bars do bar.Size=UDim2.fromScale(1.3,0.072*smooth(openingElapsed/0.75)*(1-smooth((openingElapsed-10.6)/0.9))) end
+				portalObj.update(openingElapsed)
+				if openingElapsed>=openingDuration then enterRevealPhase() end
 				return
 			end
 
 			-- CHARACTER REVEAL PHASE
 			revealElapsed += dt
 			if advanceCooldown > 0 then advanceCooldown = math.max(0, advanceCooldown - dt) end
+			if silhouette then
+				silhouette.FillTransparency=smooth((revealElapsed-0.24)/0.48)
+				silhouette.OutlineTransparency=0.08+0.39*smooth((revealElapsed-0.54)/0.53)
+			end
+			if revealElapsed>=0.32 and not infoPanel.Visible then
+				infoPanel.Visible=true
+				infoMotion:Play()
+			end
+			if #entries>1 and revealElapsed>=1.42 then
+				advance()
+				return
+			end
 
 			-- Smooth user model rotation (Q/E or Rotate buttons)
 			if rotLeftHeld then userYaw -= dt * 2.4 end
@@ -1474,38 +1956,17 @@ function Cinematic.play(entryOrEntries, infoOrUnits, mode, finished, options)
 				end
 			end
 
-			-- Animate Rarity Aura behind the character (rotating rays, pulsing rings, twinkling stars, rainbow hue cycle!)
-			if currentAura then
-				local s = currentAura.style
-				if s.rainbow and currentAura.light then
-					currentAura.light.Color = Color3.fromHSV((revealElapsed * 0.28) % 1, 0.85, 1)
-				elseif s.secret and currentAura.light then
-					currentAura.light.Brightness = s.lightBrightness + math.sin(revealElapsed * 4.5) * 0.8
-				end
-				currentAura.raysHolder.Rotation = (revealElapsed * (16 + s.rank * 6)) % 360
-				local pulse = 1 + math.sin(revealElapsed * 3.2) * 0.04
-				currentAura.glowDisc.Size = UDim2.fromScale(0.56 * pulse, 0.56 * pulse)
-				for _, rObj in ipairs(currentAura.rings) do
-					local dir = if (rObj.idx % 2 == 1) then 1 else -1
-					rObj.frame.Rotation = (revealElapsed * 24 * dir) % 360
-					local rPulse = rObj.baseSize * (1 + math.sin(revealElapsed * 2.8 + rObj.idx) * 0.03)
-					rObj.frame.Size = UDim2.fromScale(rPulse, rPulse)
-				end
-				for _, stObj in ipairs(currentAura.stars) do
-					local tw = 0.65 + 0.45 * math.sin(revealElapsed * 4.5 + stObj.phase)
-					stObj.label.Size = UDim2.fromScale(stObj.baseSz * tw, stObj.baseSz * tw)
-					stObj.label.TextTransparency = 0.55 - 0.50 * math.abs(math.sin(revealElapsed * 2.8 + stObj.phase))
-				end
-			end
+			if currentAura then currentAura.update(revealElapsed) end
 
 			-- Gentle pulse on "(Click anywhere to continue)"
 			promptLabel.TextTransparency = 0.12 + 0.28 * math.abs(math.sin(revealElapsed * 2.6))
 
 			-- Front-facing portrait camera auto-framed to unit BoundingBox (NEVER clips behind pink backdrop!)
 			local focus = center + Vector3.yAxis * currentFocusY
-			local swayX = math.sin(revealElapsed * 0.65) * 0.25
-			local camPos = focus + Vector3.new(swayX, 0.25, -currentCamDist)
-			camera.CFrame = CFrame.lookAt(camPos, focus)
+			local push=1.095-0.078*smooth(revealElapsed/1.65)
+			local camPos=focus+Vector3.new(0,0.25,-currentCamDist*push)
+			local blend=if skipOpening or currentIndex>1 then 1 else smooth(revealElapsed/0.56)
+			camera.CFrame=revealStart:Lerp(CFrame.lookAt(camPos,focus),blend)
 			camera.FieldOfView = 34
 			camera.Focus = CFrame.new(focus)
 		end

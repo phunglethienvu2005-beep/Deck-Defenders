@@ -35,7 +35,7 @@ Theme.RarityColors = {
 	Epic = Color3.fromRGB(168, 85, 247),
 	Legendary = Color3.fromRGB(255, 209, 102),
 	Mythic = Color3.fromRGB(244, 63, 94),
-	Secret = Color3.fromRGB(255, 244, 196),
+	Secret = Color3.fromRGB(255, 48, 65),
 }
 
 Theme.Fonts = {

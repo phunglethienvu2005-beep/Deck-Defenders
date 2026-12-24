@@ -172,6 +172,92 @@ bottomBar.BackgroundTransparency = 1
 bottomBar.Visible = true -- Hien thi thanh nhan vat trong ca Lobby va Tran dau
 bottomBar.Parent = mainMenu
 
+-- Reserve separate rows for currency, six slots and progression.
+task.defer(function()
+    local hud = pGui:WaitForChild("AnimeLobbyHUD", 10)
+    if not hud then return end
+    local xp = hud:FindFirstChild("LevelProgressBar")
+    local money = hud:FindFirstChild("TopCurrencyBar")
+    local slotsScale = Instance.new("UIScale", bottomBar)
+    local moneyScale = money and Instance.new("UIScale", money)
+    if money then
+        money.Size = UDim2.fromOffset(346, 46)
+        for _, pill in money:GetChildren() do
+            local amount = pill:FindFirstChild("AmountLabel")
+            if amount then
+                pill.Size = UDim2.fromOffset(if pill.Name == "GemsPill" then 190 else 142, 40)
+                amount.TextScaled, amount.TextWrapped = false, false
+                local function fitAmount()
+                    local width = amount.AbsoluteSize.X / moneyScale.Scale - 3
+                    local fontSize = 18
+                    while fontSize > 9 and game:GetService("TextService"):GetTextSize(amount.Text, fontSize, amount.Font, Vector2.new(1000,40)).X > width do
+                        fontSize -= 1
+                    end
+                    amount.TextSize = fontSize
+                end
+                amount:GetPropertyChangedSignal("Text"):Connect(fitAmount)
+                fitAmount()
+            end
+        end
+    end
+    if xp then
+        xp.Position = UDim2.new(.5,0,1,-5)
+        xp.Size = UDim2.new(.55,0,0,20)
+        local label = xp:FindFirstChild("LevelLabel")
+        if label then label.Position, label.AnchorPoint, label.Size = UDim2.new(), Vector2.zero, UDim2.fromScale(1,1) end
+    end
+    local function fitHud()
+        local size = rootFrame.AbsoluteSize
+        if size.X <= 0 or size.Y <= 0 then return end
+        local scale = math.min(1, size.X * .65 / 530, size.Y / 475)
+        slotsScale.Scale = scale
+        local gap = if hud.Enabled and xp and xp.Visible then 34 else 12
+        bottomBar.Position = UDim2.new(.5,0,1,-gap)
+        if money then
+            moneyScale.Scale = math.min(1, size.X * .62 / 346, size.Y / 400)
+            money.Position = UDim2.new(.5,0,1,-gap - math.ceil(86 * scale) - 6)
+        end
+    end
+    rootFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHud)
+    hud:GetPropertyChangedSignal("Enabled"):Connect(fitHud)
+    if xp then xp:GetPropertyChangedSignal("Visible"):Connect(fitHud) end
+    fitHud()
+    local notice = Instance.new("TextLabel")
+    notice.Name, notice.Visible = "FeatureNotice", false
+    notice.AnchorPoint, notice.Position = Vector2.new(.5,0), UDim2.fromScale(.5,.05)
+    notice.Size = UDim2.new(.55,0,0,32)
+    notice.BackgroundColor3, notice.TextColor3 = Color3.fromRGB(17,24,47), Color3.fromRGB(255,229,156)
+    notice.Font, notice.TextScaled = Enum.Font.FredokaOne, true
+    notice.ZIndex, notice.Parent = 30, hud
+    Instance.new("UITextSizeConstraint", notice).MaxTextSize = 17
+    Instance.new("UISizeConstraint", notice).MaxSize = Vector2.new(365,32)
+    createCorner(notice, 9)
+    createStroke(notice, Color3.fromRGB(95,152,222), 1)
+    local noticeId = 0
+    for _, key in {"Store","Items","Events","Areas","Trade","Battlepass","Guilds","Wiki"} do
+        local button = hud:FindFirstChild(key.."Button", true)
+        if button and button:IsA("GuiButton") then
+            local badge = Instance.new("TextLabel")
+            badge.Name = "ComingSoon"
+            badge.Text, badge.TextScaled, badge.Font = "SOON", true, Enum.Font.GothamBold
+            badge.Size = UDim2.fromScale(if key == "Store" then .36 else .68, .25)
+            badge.Position = UDim2.fromScale(1,0)
+            badge.AnchorPoint = Vector2.new(1,0)
+            badge.BackgroundColor3, badge.TextColor3 = Color3.fromRGB(21,27,49), Color3.fromRGB(255,220,136)
+            badge.ZIndex, badge.Parent = button.ZIndex + 10, button
+            createCorner(badge, 4)
+            button.Activated:Connect(function()
+                noticeId += 1
+                local id = noticeId
+                notice.Text, notice.Visible = key .. "  ·  Tính năng chưa mở", true
+                task.delay(2, function()
+                    if id == noticeId and notice.Parent then notice.Visible = false end
+                end)
+            end)
+        end
+    end
+end)
+
 -- Currencies Box (Left) - An vi da co CurrencyRow tren AnimeLobbyHUD
 local currencyBox = Instance.new("Frame")
 currencyBox.Name = "Currencies"
@@ -342,7 +428,7 @@ local RARITY_SLOT_STYLES = {
 	Epic      = {stroke = Color3.fromRGB(168, 85, 247),  top = Color3.fromRGB(56, 28, 92),  bot = Color3.fromRGB(14, 16, 34)},
 	Legendary = {stroke = Color3.fromRGB(255, 209, 102), top = Color3.fromRGB(78, 56, 18),  bot = Color3.fromRGB(18, 16, 26)},
 	Mythic    = {stroke = Color3.fromRGB(255, 255, 255), top = Color3.fromRGB(52, 24, 72),  bot = Color3.fromRGB(14, 18, 36)},
-	Secret    = {stroke = Color3.fromRGB(255, 224, 130), top = Color3.fromRGB(36, 28, 14),  bot = Color3.fromRGB(8, 8, 14)},
+	Secret    = {stroke = Color3.fromRGB(255, 48, 65), top = Color3.fromRGB(72, 10, 22),  bot = Color3.fromRGB(8, 8, 14)},
 }
 local SLOT_CONFIGS = {
 	IceHero = {stroke = Color3.fromRGB(56, 189, 248), bg = Color3.fromRGB(18, 32, 56)},
@@ -1113,7 +1199,10 @@ partyScale.Parent = partyModal
 local function fitParty()
 	local size = rootFrame.AbsoluteSize
 	if size.X > 0 and size.Y > 0 then
-		partyScale.Scale = math.min(size.X * 0.49 / 670, size.Y * 0.85 / 620)
+		local compact = size.X < 1000
+        partyModal.AnchorPoint = Vector2.new(if compact then .5 else 0, .5)
+        partyModal.Position = UDim2.fromScale(if compact then .5 else .043, .5)
+        partyScale.Scale = math.min(size.X * (if compact then .95 else .55) / 670, size.Y * .96 / 620)
 	end
 end
 rootFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitParty)
@@ -1128,6 +1217,7 @@ pMapTitle.TextSize = 25
 pMapTitle.TextWrapped = true
 pSubDetails.Position = UDim2.fromOffset(12, 114)
 pSubDetails.Size = UDim2.new(1, -24, 0, 22)
+pSubDetails.TextSize, pPlayerCount.TextSize, pModeBadge.TextSize = 17, 17, 15
 for _, label in ipairs({pModeBadge, pMapTitle, pSubDetails, pPlayerCount}) do
 	CrystalTheme.label(label)
 	label.ZIndex = partyHeader.ZIndex + 4
@@ -1160,7 +1250,9 @@ for index, ui in ipairs(partySlotUI) do
 	ui.leaderTag.Position = UDim2.fromOffset(66, 33)
 	ui.leaderTag.Size = UDim2.fromOffset(97, 17)
 	ui.leaderTag.Text = "◆ PARTY LEADER"
-	ui.leaderTag.TextSize = 10
+	ui.leaderTag.TextSize = 13
+    ui.leaderTag.Size = UDim2.fromOffset(132,20)
+    ui.nameLabel.TextSize = 17
 	ui.unitsBox.Position = UDim2.fromOffset(221, 4)
 	ui.unitsBox.Size = UDim2.fromOffset(402, 58)
 	ui.unitsBox:FindFirstChildOfClass("UIGridLayout"):Destroy()
@@ -1187,6 +1279,7 @@ partyActionBar.Position = UDim2.new(0, 18, 1, -103)
 partyActionBar.Size = UDim2.new(1, -36, 0, 49)
 btnStartGame.Text, btnChangeMap.Text, btnChangeMode.Text = "START", "CHANGE MAP", "CHANGE MODE"
 btnStartGame.TextSize = 26
+btnChangeMap.TextSize, btnChangeMode.TextSize = 19, 19
 btnStartGame.Size = UDim2.fromOffset(225, 48)
 btnChangeMap.Size = UDim2.fromOffset(194, 48)
 btnChangeMode.Size = UDim2.fromOffset(194, 48)
@@ -1196,8 +1289,9 @@ CrystalTheme.button(btnChangeMode, CrystalTheme.gold, true)
 for index, button in ipairs({btnInvite, btnLeaveParty, btnCloseParty}) do
 	button.Parent = partyModal
 	button.AnchorPoint = Vector2.new(1, 1)
-	button.Position = UDim2.new(1, -18 - (3 - index) * 117, 1, -9)
-	button.Size = UDim2.fromOffset(109, 34)
+	button.Position = UDim2.new(1, -18 - (3 - index) * 152, 1, -9)
+	button.Size = UDim2.fromOffset(144, 36)
+    button.TextSize = 18
 	button.Text = ({"INVITE", "LEAVE PARTY", "CLOSE"})[index]
 	CrystalTheme.button(button, index == 3 and CrystalTheme.red or CrystalTheme.slate, true)
 end
@@ -1550,17 +1644,21 @@ local function updatePartyUI(partyData)
 					c.name.Position = if compact then UDim2.fromOffset(1, 33) else UDim2.fromOffset(39, 4)
 					c.name.Size = if compact then UDim2.fromOffset(60, 15) else UDim2.fromOffset(55, 32)
 					c.name.Text = (uData.name or heroId) .. (if compact then "" else "\nLv. " .. tostring(uData.level or 1))
-					c.name.TextSize = if compact then 9 else 10
+					c.name.TextSize = if compact then 10 else 12
+                c.name.TextScaled = true
+                local cap = c.name:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint", c.name)
+                cap.MaxTextSize = c.name.TextSize
 					c.cost.Position = if compact then UDim2.fromOffset(1, 47) else UDim2.fromOffset(39, 38)
 					c.cost.Size = if compact then UDim2.fromOffset(60, 10) else UDim2.fromOffset(55, 16)
-					c.cost.TextSize = if compact then 8 else 10
+					c.cost.TextSize = if compact then 10 else 13
 					c.cost.Text = tostring(uData.cost) .. " ¥"
 				else
 					CrystalTheme.surface(c.card, CrystalTheme.slate, false)
 					c.name.Position = UDim2.fromOffset(0, 0)
 					c.name.Size = UDim2.fromScale(1, 1)
 					c.name.Text = "+"
-					c.name.TextSize = 20
+					c.name.TextScaled = false
+                c.name.TextSize = 20
 					c.cost.Text = ""
 				end
 			end
@@ -1727,19 +1825,92 @@ do
 	local towers = ReplicatedStorage:WaitForChild("Towers")
 	local panel = Instance.new("CanvasGroup")
 	panel.Name = "SummonWindow"
-	panel.Size = UDim2.fromScale(0.86, 0.82)
+	local function fitSummon()
+        local size = rootFrame.AbsoluteSize
+        panel.Size = UDim2.fromOffset(math.min(size.X * .95, size.Y * 1.65, 1080), math.min(size.Y * .95, size.X * .93, 690))
+    end
+    rootFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSummon)
+    fitSummon()
 	panel.Position = UDim2.fromScale(0.5, 0.5)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.BackgroundColor3 = Color3.fromRGB(26, 17, 49)
 	panel.ZIndex = 85
 	panel.Visible = false
-	panel.Parent = screenGui
+	local dim = Instance.new("Frame")
+    dim.Name, dim.Size = "SummonBackdrop", UDim2.fromScale(1,1)
+    dim.BackgroundColor3, dim.BackgroundTransparency = Color3.fromRGB(3,6,19), .25
+    dim.ZIndex, dim.Active, dim.Visible, dim.Parent = 84, true, false, screenGui
+    panel.Parent = screenGui
+    task.defer(function()
+        local hud = pGui:WaitForChild("AnimeLobbyHUD", 10)
+        local play = pGui:WaitForChild("AnimePlayMenuUI", 10)
+        local modes = play and play:FindFirstChild("PlayModeOverlay")
+        local stages = play and play:FindFirstChild("StageSelectModal")
+        local hidden = {}
+        local function syncOverlay()
+            dim.Visible = panel.Visible
+            local covered = panel.Visible or partyModal.Visible or (modes and modes.Visible) or (stages and stages.Visible)
+            if covered and not player:GetAttribute("DeckMatchId") then
+                for _, node in {bottomBar, hud and hud:FindFirstChild("LeftMenu"), hud and hud:FindFirstChild("RightMenu"), hud and hud:FindFirstChild("LevelProgressBar"), hud and hud:FindFirstChild("TopCurrencyBar")} do
+                    if node.Visible then
+                        hidden[node] = true
+                        node.Visible = false
+                    end
+                end
+            else
+                for node in hidden do
+                    if node.Parent and (node.Name ~= "TopCurrencyBar" or not player:GetAttribute("DeckMatchId")) then node.Visible = true end
+                end
+                table.clear(hidden)
+            end
+        end
+        for _, node in {panel, partyModal, modes, stages} do
+            node:GetPropertyChangedSignal("Visible"):Connect(syncOverlay)
+        end
+        player:GetAttributeChangedSignal("DeckMatchId"):Connect(syncOverlay)
+        syncOverlay()
+    end)
 	createCorner(panel, 16)
 	createStroke(panel, Color3.fromRGB(179, 129, 255), 2)
 	local gradient = Instance.new("UIGradient")
 	gradient.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(98, 75, 143))
 	gradient.Rotation = 85
-	gradient.Parent = panel
+	    -- Keep the gradient on the backdrop so it cannot dim text or action buttons.
+    panel.BackgroundColor3 = Color3.fromRGB(10,14,32)
+    local sky = Instance.new("Frame")
+    sky.Size, sky.BackgroundColor3, sky.ZIndex = UDim2.fromScale(1,1), Color3.new(1,1,1), 85
+    sky.Parent = panel
+    createCorner(sky,16)
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(24,48,87)),
+        ColorSequenceKeypoint.new(.55, Color3.fromRGB(12,15,35)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(57,27,91)),
+    })
+    gradient.Rotation, gradient.Parent = 28, sky
+    panel.Active = true
+	local header = Instance.new("Frame")
+	header.Name = "HeaderBand"
+	header.Position = UDim2.fromScale(0.02, 0.012)
+	header.Size = UDim2.fromScale(0.96, 0.11)
+	header.BackgroundColor3 = Color3.fromRGB(27, 40, 68)
+	header.BackgroundTransparency = 0.15
+	header.BorderSizePixel = 0
+	header.ZIndex = 86
+	header.Parent = panel; createCorner(header, 12)
+	createStroke(header, Color3.fromRGB(62, 90, 130), 1)
+	local headerGradient = Instance.new("UIGradient")
+	headerGradient.Color = ColorSequence.new(Color3.fromRGB(150, 214, 255), Color3.fromRGB(114, 69, 179))
+	headerGradient.Parent = header
+	local footer = Instance.new("Frame")
+	footer.Name = "InfoBand"
+	footer.Position = UDim2.fromScale(0.02, 0.733)
+	footer.Size = UDim2.fromScale(0.96, 0.135)
+	footer.BackgroundColor3 = Color3.fromRGB(12, 18, 40)
+	footer.BackgroundTransparency = 0
+	footer.BorderSizePixel = 0
+	footer.ZIndex = 86
+	footer.Parent = panel; createCorner(footer, 12)
+	createStroke(footer, Color3.fromRGB(52, 64, 92), 1)
 
 	local function label(parent, name, caption, pos, size, color)
 		local item = Instance.new("TextLabel")
@@ -1759,28 +1930,38 @@ do
 		item.TextScaled, item.Font, item.ZIndex = true, FONT_TITLE, 88
 		item.Parent = panel
 		createCorner(item, 9)
+		createStroke(item, color:Lerp(Color3.new(1, 1, 1), 0.45), 1.5)
+		local gloss = Instance.new("UIGradient")
+		gloss.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(218, 230, 255))
+		gloss.Rotation = 90
+		gloss.Parent = item
+        item.TextStrokeColor3, item.TextStrokeTransparency = Color3.fromRGB(8,13,38), .32
+        local pad = Instance.new("UIPadding", item)
+        pad.PaddingTop, pad.PaddingBottom = UDim.new(.13,0), UDim.new(.13,0)
+        pad.PaddingLeft, pad.PaddingRight = UDim.new(.045,0), UDim.new(.045,0)
+        Instance.new("UITextSizeConstraint", item).MaxTextSize = 24
 		addHoverEffect(item, color, color:Lerp(Color3.new(1, 1, 1), 0.22))
 		return item
 	end
-	label(panel, "Title", "✦ SUMMON", UDim2.fromScale(.04, .025), UDim2.fromScale(.4, .08), Color3.fromRGB(255, 213, 132))
-	local balance = label(panel, "Gems", "", UDim2.fromScale(.56, .025), UDim2.fromScale(.29, .08))
+	local title = label(panel, "Title", "✦ SUMMON", UDim2.fromScale(.035, .025), UDim2.fromScale(.28, .08), Color3.fromRGB(255, 213, 132))
+	local balance = label(panel, "Gems", "", UDim2.fromScale(.575, .03), UDim2.fromScale(.30, .068))
 	local close = button("Close", "×", .89, .025, .08, Color3.fromRGB(119, 60, 152))
 	local status = label(panel, "Status", "", UDim2.fromScale(.04, .73), UDim2.fromScale(.92, .13))
-	local first = button("SummonOne", "SUMMON ×1 · 50 Gems", .04, .88, .44, Color3.fromRGB(45, 90, 165))
-	local ten = button("SummonTen", "SUMMON ×10 · 500 Gems", .52, .88, .44, Color3.fromRGB(112, 54, 170))
-	local viewCollection = button("ViewCollection", "COLLECTION", .04, .655, .22, Color3.fromRGB(85, 59, 125))
+	local first = button("SummonOne", "SUMMON ×1 · 50 Gems", .04, .88, .44, Color3.fromRGB(19, 122, 228))
+	local ten = button("SummonTen", "SUMMON ×10 · 500 Gems", .52, .88, .44, Color3.fromRGB(147, 60, 239))
+    local viewCollection = button("ViewCollection", "COLLECTION", .75, .755, .21, Color3.fromRGB(32, 124, 145))
 	local reduced = button("ReducedMotion", "HIỆU ỨNG: BẬT", .04, .135, .27, Color3.fromRGB(65, 47, 108))
 	viewCollection.Visible = false
-	reduced.Position = UDim2.fromScale(.40, .039)
-	reduced.Size = UDim2.fromScale(.16, .052)
-	local animationMode = "Full"
+	reduced.Position = UDim2.fromScale(.323, .028)
+    reduced.Size = UDim2.fromScale(.24, .079)
+    local animationMode = "Full"
 	reduced.Activated:Connect(function()
 		animationMode = if animationMode == "Full" then "Short" elseif animationMode == "Short" then "Skip" else "Full"
 		reduced.Text = if animationMode == "Full" then "HIỆU ỨNG: BẬT" elseif animationMode == "Short" then "HIỆU ỨNG: NGẮN" else "HIỆU ỨNG: BỎ QUA"
 	end)
 	local cards = Instance.new("ScrollingFrame")
 	cards.Name = "BannerCards"
-	cards.Position, cards.Size = UDim2.fromScale(.04, .14), UDim2.fromScale(.92, .57)
+	cards.Position, cards.Size = UDim2.fromScale(.04, .14), UDim2.fromScale(.92, .575)
 	cards.CanvasSize, cards.AutomaticCanvasSize = UDim2.new(), Enum.AutomaticSize.Y
 	cards.BackgroundTransparency, cards.ScrollBarThickness, cards.ZIndex = 1, 5, 86
 	cards.Parent = panel
@@ -1789,31 +1970,171 @@ do
 	grid.Parent = cards
 	local colors = {Rare = Color3.fromRGB(56, 189, 248), Epic = Color3.fromRGB(168, 85, 247),
 		Legendary = Color3.fromRGB(255, 209, 102), Mythic = Color3.fromRGB(255, 255, 255),
-		Secret = Color3.fromRGB(255, 224, 130)}
+		Secret = Color3.fromRGB(255, 48, 65)}
 	local state, busy, showingResults
 	local finishReveal
 	local lastCount = 1
 
-	local function draw(entries, staggered)
-		for _, child in cards:GetChildren() do if child:IsA("Frame") then child:Destroy() end end
+	local function cap(item, size)
+        local limit = item:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint",item)
+        limit.MaxTextSize = size
+        item.TextScaled = true
+    end
+    cap(title, 26)
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    cap(balance, 17)
+    cap(reduced, 14)
+    cap(viewCollection, 15)
+    cap(first, 19)
+    cap(ten, 19)
+    status.Position, status.Size = UDim2.fromScale(.038,.813), UDim2.fromScale(.685,.044)
+    status.Font, status.TextColor3 = Enum.Font.GothamMedium, Color3.fromRGB(185,201,224)
+    cap(status, 13)
+    viewCollection.Position, viewCollection.Size = UDim2.fromScale(.74,.756), UDim2.fromScale(.225,.095)
+    local function pity(name, x, color)
+        local row = label(footer,name,"",UDim2.fromScale(x,.02),UDim2.fromScale(.46,.44),color)
+        row.Font = Enum.Font.GothamBold
+        cap(row, 15)
+        local track = Instance.new("Frame")
+        track.Position, track.Size = UDim2.fromScale(x,.51), UDim2.new(.46,0,0,4)
+        track.BackgroundColor3, track.ZIndex, track.Parent = Color3.fromRGB(50,62,86),87,footer
+        createCorner(track,4)
+        local fill = Instance.new("Frame")
+        fill.BackgroundColor3, fill.ZIndex, fill.Parent = color,88,track
+        createCorner(fill,4)
+        return function(count, target)
+            row.Text = string.format("%s   %d/%d", name, count, target)
+            fill.Size = UDim2.fromScale(math.clamp(count/target,0,1),1)
+        end
+    end
+    local legendary = pity("Legendary", .02, Color3.fromRGB(255,206,97))
+    local mythic = pity("Mythic", .52, Color3.fromRGB(212,166,255))
+    local single = false
+    local function fitGrid()
+        local size = cards.AbsoluteSize
+        if size.X < 10 or size.Y < 10 then return end
+        local gap = math.max(6, math.floor(size.Y * .036))
+        local columns = if single then 1 elseif showingResults and size.X >= 620 then 5 else 4
+        local width = math.floor((size.X - 16 - gap*(columns-1))/columns)
+        local height = if single then size.Y-8 else math.floor((size.Y-8-gap)/2)
+        grid.CellSize = UDim2.fromOffset(width,height)
+        grid.CellPadding = UDim2.fromOffset(gap,gap)
+        grid.FillDirectionMaxCells = columns
+        cards.ScrollingEnabled = not single
+    end
+    cards:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitGrid)
+    cards.AutomaticCanvasSize = Enum.AutomaticSize.None
+    cards.ScrollBarImageColor3 = Color3.fromRGB(131,186,238)
+    cards.ScrollingDirection = Enum.ScrollingDirection.Y
+    grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    grid.SortOrder = Enum.SortOrder.LayoutOrder
+    local pad = Instance.new("UIPadding",cards)
+    pad.PaddingTop, pad.PaddingRight = UDim.new(0,4), UDim.new(0,5)
+    grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        cards.CanvasSize = UDim2.fromOffset(0,grid.AbsoluteContentSize.Y+8)
+    end)
+    -- Frame the visible rig, not invisible hitboxes or the original bust crop.
+    local function frameHero(view)
+        local model = view:FindFirstChildOfClass("Model")
+        local camera = view.CurrentCamera
+        if not model or not camera then return end
+        local basis = camera.CFrame.Rotation
+        local lo, hi = Vector3.one*math.huge, -Vector3.one*math.huge
+        local points = {}
+        for _, part in model:GetDescendants() do
+            if part:IsA("BasePart") and part.Transparency < 1 then
+                local cf = basis:ToObjectSpace(part.CFrame)
+                for x=-1,1,2 do for y=-1,1,2 do for z=-1,1,2 do
+                    local pt = cf * (part.Size * Vector3.new(x,y,z) * .5)
+                    lo, hi = lo:Min(pt), hi:Max(pt)
+                    table.insert(points,pt)
+                end end end
+            end
+        end
+        if #points == 0 then return end
+        local center = (lo + hi)*.5
+        local function fit()
+            local size = view.AbsoluteSize
+            if size.X <= 0 or size.Y <= 0 then return end
+            local tan = math.tan(math.rad(camera.FieldOfView*.5))
+            local distance = 0
+            for _,pt in points do
+                local p = pt-center
+                distance = math.max(distance,p.Z+1.04*math.max(math.abs(p.Y),math.abs(p.X)*size.Y/size.X)/tan)
+            end
+            camera.CFrame = basis * CFrame.new(center + Vector3.zAxis*distance)
+        end
+        view:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+        fit()
+    end
+    local function draw(entries, staggered)
+        single = showingResults and #entries == 1
+        title.Text = if showingResults then "RESULTS" else "SUMMON"
+        footer.Size = UDim2.fromScale(if showingResults then .71 else .96,.135)
+        status.Size = UDim2.fromScale(if showingResults then .68 else .92,.044)
+        fitGrid()
+        for _, child in cards:GetChildren() do if child:IsA("Frame") then child:Destroy() end end
 		for index, entry in ipairs(entries) do
 			local info = units[entry.id]
 			local tint = colors[info.rarity] or colors.Rare
 			local card = Instance.new("Frame")
 			card.LayoutOrder = index
-			card.BackgroundColor3 = if info.rarity == "Secret" then Color3.fromRGB(14, 14, 22) else tint:Lerp(Color3.fromRGB(18, 12, 34), .85)
+			card.BackgroundColor3 = if info.rarity == "Secret" then Color3.fromRGB(30, 6, 14) else tint:Lerp(Color3.fromRGB(18, 12, 34), .85)
 			card.ZIndex = 86
 			card.Parent = cards
 			createCorner(card, 10)
+            card.BackgroundColor3 = Color3.new(1,1,1)
+            local wash = Instance.new("UIGradient",card)
+            wash.Rotation = if single then 18 else 82
+            wash.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, tint:Lerp(Color3.fromRGB(15,20,46), .46)),
+                ColorSequenceKeypoint.new(.68, Color3.fromRGB(19,23,49)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(7,10,25)),
+            })
 			local cStroke = createStroke(card, tint, if info.rarity == "Secret" or info.rarity == "Mythic" then 2.4 else 1.6)
 			CrystalTheme.applyRarityGradient(cStroke, info.rarity)
 			CrystalTheme.heroPortrait(card, towers:FindFirstChild(entry.id))
 			local portrait = card:FindFirstChild("HeroPortrait")
-			if portrait then portrait.Size, portrait.ZIndex = UDim2.fromScale(1, .72), 86 end
-			label(card, "Name", info.name, UDim2.fromScale(.04, .72), UDim2.fromScale(.92, .13))
-			local rLbl = label(card, "Rarity", string.upper(info.rarity) .. " · " .. entry.detail, UDim2.fromScale(.04, .85), UDim2.fromScale(.92, .13), tint)
-			CrystalTheme.applyRarityGradient(rLbl, info.rarity)
-			if staggered then
+			if portrait then
+                portrait.Size = if single then UDim2.fromScale(.44,.96) else UDim2.fromScale(1,if showingResults then .54 else .62)
+                portrait.Position = if single then UDim2.fromScale(.02,.02) else UDim2.new()
+                portrait.ZIndex = 87
+                if showingResults then frameHero(portrait) end
+            end
+            local ink = if info.rarity == "Epic" then Color3.fromRGB(205,160,255) elseif info.rarity == "Secret" then Color3.fromRGB(255,106,110) else tint
+            local name = label(card,"Name",info.name,UDim2.fromScale(.04,.62),UDim2.fromScale(.92,.18))
+            local rarity = label(card,"Rarity",string.upper(info.rarity),UDim2.fromScale(.035,.805),UDim2.fromScale(.51,.15),ink)
+            local detail = label(card,"Detail",entry.detail,UDim2.fromScale(.55,.805),UDim2.fromScale(.42,.15),Color3.fromRGB(253,216,135))
+            rarity.Font, detail.Font = Enum.Font.GothamBold, Enum.Font.GothamBold
+            CrystalTheme.applyRarityGradient(rarity, info.rarity)
+            cap(name, if single then 27 else 18)
+            cap(rarity, if single then 17 else 13)
+            cap(detail, if single then 16 else 13)
+            if single then
+                local halo = Instance.new("Frame")
+                halo.AnchorPoint, halo.Position = Vector2.new(.5,.5), UDim2.fromScale(.24,.5)
+                halo.Size = UDim2.fromScale(.41,.84)
+                halo.BackgroundColor3, halo.BackgroundTransparency = tint,.87
+                halo.ZIndex, halo.Parent = 86,card
+                Instance.new("UIAspectRatioConstraint",halo).DominantAxis = Enum.DominantAxis.Height
+                Instance.new("UICorner",halo).CornerRadius = UDim.new(.5,0)
+                createStroke(halo,tint,1.5).Transparency = .46
+                rarity.Position, rarity.Size = UDim2.fromScale(.49,.19), UDim2.fromScale(.47,.11)
+                name.Position, name.Size = UDim2.fromScale(.49,.315), UDim2.fromScale(.48,.21)
+                name.TextXAlignment, rarity.TextXAlignment = Enum.TextXAlignment.Left, Enum.TextXAlignment.Left
+                detail.Position, detail.Size = UDim2.fromScale(.49,.63), UDim2.fromScale(if entry.detail=="NEW" then .18 else .46,.16)
+                detail.TextColor3 = if entry.detail=="NEW" then Color3.fromRGB(112,249,192) else Color3.fromRGB(255,215,139)
+                detail.BackgroundColor3, detail.BackgroundTransparency = detail.TextColor3,.9
+                createCorner(detail,7)
+                createStroke(detail,detail.TextColor3,1).Transparency=.6
+                local inset = Instance.new("UIPadding",detail)
+                inset.PaddingLeft, inset.PaddingRight = UDim.new(.05,0), UDim.new(.05,0)
+            elseif showingResults then
+                name.Position, name.Size = UDim2.fromScale(.035,.535), UDim2.fromScale(.93,.17)
+                rarity.Position, rarity.Size = UDim2.fromScale(.03,.72), UDim2.fromScale(.94,.115)
+                detail.Position, detail.Size = UDim2.fromScale(.02,.85), UDim2.fromScale(.96,.12)
+            end
+            if staggered then
 				card.Visible = false
 				task.delay((index - 1) * 0.08, function()
 					if card.Parent then card.Visible = true end
@@ -1825,7 +2146,9 @@ do
 	local function refreshState(data)
 		state = data
 		balance.Text = "◇ " .. formatGems(data.gems) .. " Gems"
-		status.Text = string.format("Legendary %d/50  ·  Mythic %d/200\nMythic ưu tiên ở lượt bảo hiểm", data.legendary, data.mythic)
+		legendary(data.legendary,50)
+        mythic(data.mythic,200)
+        status.Text = "Mythic ưu tiên ở lượt bảo hiểm"
 	end
 	local function invoke(count, sequence)
 		local ok, result = pcall(function() return summon:InvokeServer(count, sequence) end)
@@ -1867,12 +2190,9 @@ do
 		showingResults = true
 		lastCount = count
 		local entries = {}
-		local featured
-		local rank = CrystalTheme.rarityRank
 		for _, reward in ipairs(data.results) do
 			local entry = {id = reward.id, detail = if reward.shards == 0 then "NEW" else "DUPLICATE +" .. reward.shards .. " Shards"}
 			table.insert(entries, entry)
-			if not featured or rank[reward.rarity] > rank[units[featured.id].rarity] then featured = entry end
 		end
 		local completed = false
 		local function finish()
@@ -1882,14 +2202,7 @@ do
 			viewCollection.Visible, first.Visible, ten.Visible = true, true, true
 			first.Text = "CONTINUE"
 			ten.Text = string.format("SUMMON AGAIN ×%d · %d Gems", count, count * 50)
-			grid.CellSize = UDim2.new(.23, 0, .91, 0)
 			draw(entries, count > 1)
-			if featured then
-				local info = units[featured.id]
-				local detail = if info.role == "Farm" then "Farm" else string.format("DMG %s  ·  SPA %ss", info.damage, info.attackRate)
-				status.Text = string.format("%s  ·  %s  ·  Range %s  ·  %d ¥  ·  Limit %d",
-					info.name, detail, info.range, info.price, info.placementLimit)
-			end
 		end
 		if animationMode == "Skip" or #entries == 0 then finish(); return end
 		first.Visible, ten.Visible = false, false
@@ -2028,16 +2341,16 @@ task.spawn(function()
 				end
 
 				local lBar = animeHud:FindFirstChild("LevelProgressBar")
-				if lBar then
+				if lBar and player:GetAttribute("DeckXPRequired") == nil then
 					local lLabel = lBar:FindFirstChild("LevelLabel")
 					local fill = lBar:FindFirstChild("Fill")
 					local lvl = res.profile.level or 1
 					local exp = res.profile.exp or 0
 					if lLabel then
-						lLabel.Text = string.format("Level %d [%d/100]", lvl, exp)
+						lLabel.Text = string.format("Level %d  [%d XP]", lvl, exp)
 					end
 					if fill then
-						fill.Size = UDim2.new(math.clamp(exp / 100, 0.05, 1), 0, 1, 0)
+						fill.Size = UDim2.fromScale(0, 1)
 					end
 				end
 			end
@@ -2056,4 +2369,3 @@ if game:GetService("RunService"):IsStudio() then
 		view.connect(player, Remotes:WaitForChild("DeckProgression"))
 	end)
 end
-

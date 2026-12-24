@@ -414,10 +414,10 @@ local function caption(parent, text, x, y, w, h, size, tint)
 	return label
 end
 
-stageBackdrop.BackgroundTransparency = 0.44
+stageBackdrop.BackgroundTransparency = 1
 stageBackdrop.BackgroundColor3 = Theme.black
 modal.AnchorPoint = Vector2.new(0.5, 0.5)
-modal.Position = UDim2.fromScale(0.5, 0.53)
+modal.Position = UDim2.fromScale(0.5, 0.5)
 modal.Size = UDim2.fromOffset(960, 570)
 Theme.surface(modal, Theme.blue, false)
 for _, corner in ipairs({Vector2.new(0, 0), Vector2.new(0, 1), Vector2.new(1, 1)}) do
@@ -478,7 +478,7 @@ for _, tab in ipairs(tabsRow:GetChildren()) do
 		tab.LayoutOrder = if available then 1 elseif tab:GetAttribute("TabName") == "Raids" then 3 else 2
 		if not tabsLayout then tab.Position = UDim2.fromOffset((tab.LayoutOrder - 1) * 147, 0) end
 		Theme.button(tab, available and Theme.blue or Theme.slate, available)
-		if not available then tab.TextSize = math.min(tab.TextSize, 14) end
+		tab.TextSize = if available then 19 else 17
 	end
 end
 place(details, modal, 467, 57, 475, 437)
@@ -498,6 +498,11 @@ bannerTitle.TextXAlignment = Enum.TextXAlignment.Left
 Theme.label(bannerTitle)
 Theme.label(modeBadge)
 Theme.surface(modeBadge, Theme.blue, true)
+modeBadge.CrystalGradient.Enabled = false
+modeBadge.BackgroundColor3 = Color3.fromRGB(25,64,122)
+modeBadge.TextColor3, modeBadge.TextSize = Color3.new(1,1,1), 16
+diffNote.TextSize = 16
+normalBtn.TextSize, hardBtn.TextSize = 19, 19
 
 place(diffBox, details, 8, 207, 459, 70)
 Theme.surface(diffBox, Theme.slate, false)
@@ -524,6 +529,7 @@ if selectBtn then place(selectBtn, modal, 678, 507, 264, 47); Theme.button(selec
 local back = modal:WaitForChild("BackButton")
 place(back, modal, 17, 507, 126, 47)
 Theme.button(back, Theme.slate, true)
+back.TextSize = 21
 local visibleDetails = {[mapBanner] = true, [diffBox] = true, [staticRewardArea] = true}
 if wavesBox then visibleDetails[wavesBox] = true end
 for _, child in ipairs(details:GetChildren()) do
@@ -576,7 +582,7 @@ end
 local function fitStory()
 	local size = stageBackdrop.AbsoluteSize
 	if size.X > 0 and size.Y > 0 then
-		stageScale.Scale = math.min(size.X * 0.72 / 960, size.Y * 0.75 / 570)
+		stageScale.Scale = math.min(size.X * .94 / 960, size.Y * .91 / 570, 1.52)
 	end
 end
 stageBackdrop:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitStory)
