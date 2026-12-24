@@ -46,7 +46,7 @@ local CATEGORY_META = {
 
 local RARITY_RANK = { Secret = 5, Mythic = 4, Legendary = 3, Epic = 2, Rare = 1 }
 local RARITY_COLOR = {
-	Secret    = Color3.fromRGB(255, 224, 130),
+	Secret    = Color3.fromRGB(255, 48, 65),
 	Mythic    = Color3.fromRGB(255, 170, 255),
 	Legendary = Color3.fromRGB(250, 204, 21),
 	Epic      = Color3.fromRGB(168, 85, 247),

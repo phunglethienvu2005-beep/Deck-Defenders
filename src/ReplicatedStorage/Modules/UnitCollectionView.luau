@@ -90,7 +90,7 @@ local rarityStyles = {
     Epic      = Color3.fromRGB(168, 85, 247),
     Legendary = Color3.fromRGB(255, 209, 102),
     Mythic    = Color3.fromRGB(255, 165, 255),
-    Secret    = Color3.fromRGB(255, 224, 130),
+    Secret    = Color3.fromRGB(255, 48, 65),
 }
 
 local function colorFor(unit)
@@ -154,7 +154,11 @@ function Collection.mount(gui, player, partyAction)
     search.TextSize, search.Font = 16, Enum.Font.GothamMedium
     search.TextColor3 = Color3.new(1, 1, 1)
     Theme.surface(search, Theme.ice, false)
-    gradient(search, "CrystalGradient", Color3.fromRGB(22, 32, 54), Color3.fromRGB(12, 18, 34), Color3.fromRGB(10, 15, 28))
+    local searchTint = search:FindFirstChild("CrystalGradient")
+    if searchTint then searchTint.Enabled = false end
+    search.BackgroundColor3 = Color3.fromRGB(16,24,44)
+    search.TextScaled = true
+    Instance.new("UITextSizeConstraint", search).MaxTextSize = 17
     outline(search, "CrystalRim", Theme.ice, 1.6, 0.30)
     local filter = button(window, "Filter", "All units  ▾", box(0.64, 0.032, 0.15, 0.095), 14, Theme.blue)
     local sort = button(window, "Sort", "Rarity  ↕", box(0.80, 0.032, 0.11, 0.095), 14, Theme.purple)
@@ -253,6 +257,8 @@ function Collection.mount(gui, player, partyAction)
     local owned = {}
     local nextRequest = 0
     local loadoutStatus, pendingAction = "", nil
+    local starter = game:GetService("StarterGui")
+    local restoreList = false
     local savedOrder
     local opened = false
     local fadeTween, sizeTween
@@ -444,6 +450,10 @@ function Collection.mount(gui, player, partyAction)
         if open then
             if not overlay.Visible then savedOrder = gui.DisplayOrder end
             gui.DisplayOrder = 45
+        if starter:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList) then
+            restoreList = true
+            starter:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+        end
             if not overlay.Visible then overlay.GroupTransparency, scale.Scale = 1, 0.96 end
             overlay.Visible = true
             refresh()
@@ -458,6 +468,10 @@ function Collection.mount(gui, player, partyAction)
                 if state ~= Enum.PlaybackState.Completed or opened or fadeTween ~= closing then return end
                 overlay.Visible = false
                 gui.DisplayOrder = savedOrder
+            if restoreList then
+                starter:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
+                restoreList = false
+            end
                 if currentPortrait then currentPortrait:Destroy(); currentPortrait = nil end
                 for id, item in pairs(cards) do item.button:Destroy(); cards[id] = nil end
             end)
