@@ -70,6 +70,17 @@ flowchart LR
 | [tools](tools) và [tests](tests) | Đọc RBXL, đồng bộ có kiểm tra, phân tích log và kiểm thử |
 | [docs/audit](docs/audit) | Báo cáo theo từng mốc. Dùng ngày và fingerprint để phân biệt các phiên bản |
 
+## Chạy kiểm thử bằng Docker
+
+Container chạy bộ kiểm thử tự động (biên dịch Luau, spec DDA, đặt trụ, loadout, dash, telemetry, studio-sync). Bản place `.rbxl` vẫn chạy trong Roblox Studio.
+
+```bash
+docker build -t deck-defenders-test .
+docker run --rm deck-defenders-test
+```
+
+GitHub Actions chạy cùng bộ kiểm thử và bước docker build/run ở mỗi lần push (`.github/workflows/ci.yml`).
+
 ## Fixed và DDA
 
 **Fixed** giữ hệ số bằng 1. **DDA** cũng khởi đầu ở 1. Sau wave hợp lệ, [DifficultyController](src/ServerScriptService/DifficultyController.luau) tính điểm từ tỷ lệ hạ quái (55%), tỷ lệ HP căn cứ (30%) và tốc độ hoàn thành (15%). Điểm làm mượt bắt đầu ở 0,75 và nhận 35% trọng số từ mẫu mới.

@@ -65,8 +65,10 @@ local os = {clock = function() return time end}
 local function event()
     local result = {}
     result.OnServerEvent = {Connect = function(_, callback) result.call = callback end}
+    result.FireClient = function() end
     return result
 end
+local ProgressionEvents = {record = function() end}
 local Players = {PlayerRemoving = {Connect = function() end}}
 local RE_Place, RE_PlaceLegacy, RE_Upgrade, RE_Sell, RE_SetTargetMode = event(), event(), event(), event(), event()
 local response
