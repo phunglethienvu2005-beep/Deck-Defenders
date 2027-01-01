@@ -47,6 +47,8 @@ Bundle `hero-limits-v2` giữ 17 đích Source. PlacementRules, TowerServer và 
 | `src/ReplicatedStorage/Modules/EnemyData.luau` | `—` | `ModuleScript` | `—` | `Thử nghiệm hoặc thay thế, không nhập` |
 | `src/ReplicatedStorage/Modules/EnemyMover.luau` | `ReplicatedStorage/Modules/EnemyMover` | `ModuleScript` | `—` | `Cập nhật Source` |
 | `src/ReplicatedStorage/Modules/MatchResult.luau` | `ReplicatedStorage/Modules/MatchResult` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/AnimeButtonStyle.luau` | `ReplicatedStorage/Modules/AnimeButtonStyle` | `ModuleScript` | `—` | `Tạo ModuleScript` |
+| `src/ReplicatedStorage/Modules/FeaturedSummonBanner.luau` | `ReplicatedStorage/Modules/FeaturedSummonBanner` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/PlacementRules.luau` | `ReplicatedStorage/Modules/PlacementRules` | `ModuleScript` | `—` | `Tạo ModuleScript` |
 | `src/ReplicatedStorage/Modules/StageData.luau` | `ReplicatedStorage/Modules/StageData` | `ModuleScript` | `—` | `Cập nhật Source` |
 | `src/ReplicatedStorage/Modules/UnitData.luau` | `—` | `ModuleScript` | `—` | `Thử nghiệm hoặc thay thế, không nhập` |

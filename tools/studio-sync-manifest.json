@@ -74,6 +74,18 @@
       "create": true
     },
     {
+      "path": "ReplicatedStorage/Modules/AnimeButtonStyle",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/AnimeButtonStyle.luau",
+      "create": true
+    },
+    {
+      "path": "ReplicatedStorage/Modules/FeaturedSummonBanner",
+      "className": "ModuleScript",
+      "source": "src/ReplicatedStorage/Modules/FeaturedSummonBanner.luau",
+      "create": true
+    },
+    {
       "path": "ReplicatedStorage/Modules/PlayerProgressionViews",
       "className": "ModuleScript",
       "source": "src/ReplicatedStorage/Modules/PlayerProgressionViews.luau",

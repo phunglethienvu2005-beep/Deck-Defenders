@@ -16,6 +16,7 @@ local Modules = ReplicatedStorage:WaitForChild("Modules")
 local StageData = require(Modules:WaitForChild("StageData"))
 local WaveData = require(Modules:WaitForChild("WaveData"))
 local Theme = require(Modules:WaitForChild("CrystalMenuTheme"))
+local AnimeButton = require(Modules:WaitForChild("AnimeButtonStyle"))
 local RE_LocationChanged   = Remotes:WaitForChild("LocationChanged")
 
 -- =====================================================================
@@ -202,9 +203,11 @@ local function refreshDetails()
 			Theme.surface(tabBtn, isActive and Theme.blue or Theme.slate, isActive)
 		end
 	end
-	Theme.surface(normalBtn, selectedDifficulty == "Normal" and Theme.green or Theme.slate, selectedDifficulty == "Normal")
-	Theme.surface(hardBtn, selectedDifficulty == "Hard" and Theme.red or Theme.slate, selectedDifficulty == "Hard")
-	hardBtn.Text = canSelect(selectedAct, "Hard") and "HARD" or "HARD  ·  LOCKED"
+	AnimeButton.setText(hardBtn, if canSelect(selectedAct, "Hard") then "HARD" else "HARD • LOCKED")
+	if normalBtn:FindFirstChild("AnimeFace") then
+		AnimeButton.setSelected(normalBtn, selectedDifficulty == "Normal")
+		AnimeButton.setSelected(hardBtn, selectedDifficulty == "Hard")
+	end
 end
 
 -- Dựng danh sách World
@@ -504,19 +507,27 @@ modeBadge.TextColor3, modeBadge.TextSize = Color3.new(1,1,1), 16
 diffNote.TextSize = 16
 normalBtn.TextSize, hardBtn.TextSize = 19, 19
 
-place(diffBox, details, 8, 207, 459, 70)
+place(diffBox, details, 8, 205, 459, 74)
 Theme.surface(diffBox, Theme.slate, false)
-local diffLayout = normalBtn.Parent:FindFirstChildOfClass("UIListLayout")
-normalBtn.LayoutOrder, hardBtn.LayoutOrder = 1, 2
-if diffLayout then
-	diffLayout.SortOrder = Enum.SortOrder.LayoutOrder
-else
-	normalBtn.AnchorPoint, hardBtn.AnchorPoint = Vector2.zero, Vector2.zero
-	normalBtn.Position, hardBtn.Position = UDim2.fromScale(0, 0), UDim2.fromScale(0.5, 0)
+local diffButtonsHolder = normalBtn.Parent
+if diffButtonsHolder and diffButtonsHolder:IsA("GuiObject") then
+	diffButtonsHolder.Position = UDim2.fromOffset(12, 28)
+	diffButtonsHolder.Size = UDim2.new(1, -24, 0, 38)
 end
-Theme.button(normalBtn, Theme.green, true)
-Theme.button(hardBtn, Theme.red, true)
-local staticRewardArea = place(Instance.new("Frame"), details, 8, 285, 459, 102)
+local diffLayout = diffButtonsHolder:FindFirstChildOfClass("UIListLayout") or Instance.new("UIListLayout", diffButtonsHolder)
+diffLayout.FillDirection = Enum.FillDirection.Horizontal
+diffLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+diffLayout.SortOrder = Enum.SortOrder.LayoutOrder
+diffLayout.Padding = UDim.new(0, 12)
+normalBtn.LayoutOrder, hardBtn.LayoutOrder = 1, 2
+normalBtn.Size = UDim2.new(0.5, -6, 1, 0)
+hardBtn.Size = UDim2.new(0.5, -6, 1, 0)
+AnimeButton.apply(normalBtn, "Green", { text = "NORMAL", minTextSize = 12, textSize = 17, cornerRadius = 10, shadowOffset = 2, padX = 16, padY = 6, zIndex = diffBox.ZIndex + 2 })
+AnimeButton.apply(hardBtn, "Red", { text = "HARD", minTextSize = 12, textSize = 17, cornerRadius = 10, shadowOffset = 2, padX = 16, padY = 6, zIndex = diffBox.ZIndex + 2 })
+AnimeButton.setSelected(normalBtn, selectedDifficulty == "Normal")
+AnimeButton.setSelected(hardBtn, selectedDifficulty == "Hard")
+
+local staticRewardArea = place(Instance.new("Frame"), details, 8, 286, 459, 102)
 staticRewardArea.Name = "StageRewards"
 Theme.surface(staticRewardArea, Theme.blue, false)
 caption(staticRewardArea, "BATTLE REWARDS", 10, 4, 212, 22, 15, Theme.gold)
@@ -524,12 +535,51 @@ local rewardRow = place(Instance.new("Frame"), staticRewardArea, 1, 31, 457, 59)
 rewardRow.BackgroundTransparency = 1
 Theme.battleRewardCards(rewardRow)
 if wavesBox then place(wavesBox, details, 8, 396, 459, 34); Theme.surface(wavesBox, Theme.blue, false) end
-if matchBtn then place(matchBtn, modal, 467, 507, 199, 47); Theme.button(matchBtn, Theme.purple, true) end
-if selectBtn then place(selectBtn, modal, 678, 507, 264, 47); Theme.button(selectBtn, Theme.green, true); selectBtn.TextSize = 25 end
+
+-- Right bottom action bar aligned flush with DetailsPanel (x=467..942, UIListLayout Padding=12px)
+local rightActionBar = modal:FindFirstChild("RightActionBar") or Instance.new("Frame")
+rightActionBar.Name = "RightActionBar"
+rightActionBar.BackgroundTransparency = 1
+place(rightActionBar, modal, 467, 505, 475, 48)
+local rightActionLayout = rightActionBar:FindFirstChildOfClass("UIListLayout") or Instance.new("UIListLayout", rightActionBar)
+rightActionLayout.FillDirection = Enum.FillDirection.Horizontal
+rightActionLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+rightActionLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+rightActionLayout.SortOrder = Enum.SortOrder.LayoutOrder
+rightActionLayout.Padding = UDim.new(0, 12)
+
+if matchBtn then
+	matchBtn.Parent = rightActionBar
+	matchBtn.LayoutOrder = 1
+	matchBtn.Size = UDim2.fromOffset(216, 48)
+	AnimeButton.apply(matchBtn, "Purple", { text = "GHÉP TRẬN", minTextSize = 14, textSize = 21, cornerRadius = 11, zIndex = modal.ZIndex + 3 })
+end
+if selectBtn then
+	selectBtn.Parent = rightActionBar
+	selectBtn.LayoutOrder = 2
+	selectBtn.Size = UDim2.fromOffset(247, 48)
+	AnimeButton.apply(selectBtn, "Green", { text = "CHỌN MÀN", minTextSize = 14, textSize = 22, cornerRadius = 11, zIndex = modal.ZIndex + 3 })
+end
 local back = modal:WaitForChild("BackButton")
-place(back, modal, 17, 507, 126, 47)
-Theme.button(back, Theme.slate, true)
-back.TextSize = 21
+place(back, modal, 22, 505, 152, 48)
+AnimeButton.apply(back, "Red", { text = "QUAY LẠI", minTextSize = 14, textSize = 20, cornerRadius = 11, zIndex = modal.ZIndex + 3 })
+for _, child in ipairs(modal:GetChildren()) do
+	if child:IsA("TextLabel") then
+		child.Visible = false
+	end
+end
+
+-- Style BottomRightActions: [Tạo nhóm] (Green) & [Đóng] (Red) per standardized AnimeButtonStyle
+local createPartyBtn = bottomRight:FindFirstChild("CreatePartyButton")
+local closeOverlayBtn = bottomRight:FindFirstChild("CloseOverlayButton")
+if createPartyBtn and createPartyBtn:IsA("TextButton") then
+	createPartyBtn.Size = UDim2.fromOffset(172, 50)
+	AnimeButton.apply(createPartyBtn, "Green", { text = "Tạo nhóm", minTextSize = 14, textSize = 22, cornerRadius = 12, zIndex = 34 })
+end
+if closeOverlayBtn and closeOverlayBtn:IsA("TextButton") then
+	closeOverlayBtn.Size = UDim2.fromOffset(146, 50)
+	AnimeButton.apply(closeOverlayBtn, "Red", { text = "Đóng", minTextSize = 14, textSize = 22, cornerRadius = 12, zIndex = 34 })
+end
 local visibleDetails = {[mapBanner] = true, [diffBox] = true, [staticRewardArea] = true}
 if wavesBox then visibleDetails[wavesBox] = true end
 for _, child in ipairs(details:GetChildren()) do
