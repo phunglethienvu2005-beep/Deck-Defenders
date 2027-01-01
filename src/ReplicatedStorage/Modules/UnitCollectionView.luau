@@ -148,20 +148,23 @@ function Collection.mount(gui, player, partyAction)
     title.TextXAlignment = Enum.TextXAlignment.Left
     captionStroke(title, 2.5)
     local search = make("TextBox", window, "Search", box(0.40, 0.032, 0.23, 0.095))
-    search.Text, search.PlaceholderText = "", "Search units…"
-    search.PlaceholderColor3 = Color3.fromRGB(165, 185, 215)
+    search.Text, search.PlaceholderText = "", "Search units..."
+    search.PlaceholderColor3 = Color3.fromRGB(185, 205, 235)
     search.ClearTextOnFocus = false
     search.TextSize, search.Font = 16, Enum.Font.GothamMedium
     search.TextColor3 = Color3.new(1, 1, 1)
+    search.TextXAlignment = Enum.TextXAlignment.Left
     Theme.surface(search, Theme.ice, false)
     local searchTint = search:FindFirstChild("CrystalGradient")
     if searchTint then searchTint.Enabled = false end
-    search.BackgroundColor3 = Color3.fromRGB(16,24,44)
+    search.BackgroundColor3 = Color3.fromRGB(16, 24, 44)
     search.TextScaled = true
-    Instance.new("UITextSizeConstraint", search).MaxTextSize = 17
+    local searchPad = Instance.new("UIPadding", search)
+    searchPad.PaddingLeft, searchPad.PaddingRight = UDim.new(0, 12), UDim.new(0, 10)
+    Instance.new("UITextSizeConstraint", search).MaxTextSize = 16
     outline(search, "CrystalRim", Theme.ice, 1.6, 0.30)
-    local filter = button(window, "Filter", "All units  ▾", box(0.64, 0.032, 0.15, 0.095), 14, Theme.blue)
-    local sort = button(window, "Sort", "Rarity  ↕", box(0.80, 0.032, 0.11, 0.095), 14, Theme.purple)
+    local filter = button(window, "Filter", "All units  v", box(0.64, 0.032, 0.15, 0.095), 14, Theme.blue)
+    local sort = button(window, "Sort", "Sort: Rarity", box(0.80, 0.032, 0.11, 0.095), 13, Theme.purple)
     local close = button(window, "Close", "X", box(0.93, 0.025, 0.055, 0.11), 26, fire)
     local closeCorner = close:FindFirstChildOfClass("UICorner")
     if closeCorner then closeCorner.CornerRadius = UDim.new(1, 0) end
@@ -308,6 +311,8 @@ function Collection.mount(gui, player, partyAction)
         Theme.heroPortrait(preview, templates:FindFirstChild(selected))
         currentPortrait = preview:FindFirstChild("HeroPortrait")
         if currentPortrait then
+            currentPortrait.Position = UDim2.fromScale(0, 0.13)
+            currentPortrait.Size = UDim2.fromScale(1, 0.65)
             local model = currentPortrait:FindFirstChildOfClass("Model")
             if model then
                 local world = Instance.new("WorldModel")
@@ -315,15 +320,15 @@ function Collection.mount(gui, player, partyAction)
                 model.Parent = world
                 local bounds, height = model:GetBoundingBox()
                 local head = model:FindFirstChild("Head")
-                local focal = if head and head:IsA("BasePart") then head.Position - Vector3.new(0, height.Y * 0.18, 0)
-                    else bounds.Position + Vector3.new(0, height.Y * 0.15, 0)
+                local focal = if head and head:IsA("BasePart") then head.Position - Vector3.new(0, height.Y * 0.22, 0)
+                    else bounds.Position + Vector3.new(0, height.Y * 0.08, 0)
                 local camera = currentPortrait.CurrentCamera
                 if camera then
                     local front = if head and head:IsA("BasePart") then head.CFrame.LookVector else bounds.LookVector
-                    camera.FieldOfView = 40
+                    camera.FieldOfView = 38
                     camera.Focus = CFrame.new(focal)
-                    camera.CFrame = CFrame.lookAt(focal + front * math.max(4, height.Y * 1.05)
-                        + bounds.RightVector * height.Y * 0.12 + Vector3.new(0, height.Y * 0.07, 0), focal)
+                    camera.CFrame = CFrame.lookAt(focal + front * math.max(4.5, height.Y * 1.24)
+                        + bounds.RightVector * height.Y * 0.12 + Vector3.new(0, height.Y * 0.06, 0), focal)
                 end
             end
             currentPortrait.Ambient = Color3.fromRGB(158, 166, 187)
@@ -517,12 +522,12 @@ function Collection.mount(gui, player, partyAction)
     close.Activated:Connect(function() toggle(false) end)
     filter.Activated:Connect(function()
         filterIndex = filterIndex % #filters + 1
-        filter.Text = filters[filterIndex] .. "  ▾"
+        filter.Text = filters[filterIndex] .. "  v"
         refresh()
     end)
     sort.Activated:Connect(function()
         sortIndex = sortIndex % #sorts + 1
-        sort.Text = sorts[sortIndex] .. "  ↕"
+        sort.Text = "Sort: " .. sorts[sortIndex]
         refresh()
     end)
     search:GetPropertyChangedSignal("Text"):Connect(refresh)
