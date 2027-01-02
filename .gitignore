@@ -24,3 +24,11 @@ node_modules/
 /reports/*.csv
 /reports/*.json
 /reports/*.jsonl
+
+# Báo cáo Word/PDF và Slide thuyết trình (chỉ giữ cục bộ, không push lên GitHub)
+*.docx
+*BaoCao*.pdf
+*PhieuTheoDoi*.pdf
+presentation/
+SlideDACN/
+*Slides*.pdf
